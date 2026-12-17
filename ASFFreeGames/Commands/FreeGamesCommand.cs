@@ -64,6 +64,8 @@ namespace ASFFreeGames.Commands {
 				switch (args[1].ToUpperInvariant()) {
 					case "AUTOBASE":
 						return await AutoBaseCommand(bot, args, 2, cancellationToken).ConfigureAwait(false);
+					case "APPS":
+						return await ShowApps(bot, args, cancellationToken).ConfigureAwait(false);
 					case "PACKAGE":
 						if (args.Length != 3 || !uint.TryParse(args[2], out uint appId) || appId == 0)
 							return FormatBotResponse(bot, "Usage: freegames package <numeric AppID>");
@@ -219,7 +221,7 @@ namespace ASFFreeGames.Commands {
 		private SemaphoreSlim? SemaphoreSlim;
 		private readonly object LockObject = new();
 		private readonly HashSet<GameIdentifier> PreviouslySeenAppIds = new();
-		private static LoggerFilter LoggerFilter => Context.LoggerFilter;
+
 		private const int DayInSeconds = 24 * 60 * 60;
 		private static readonly Lazy<Regex> InvalidAppPurchaseRegex = new(BuildInvalidAppPurchaseRegex);
 
@@ -297,6 +299,7 @@ namespace ASFFreeGames.Commands {
 #pragma warning disable CA1308
 				string remote = strategyContext.PreviousSucessfulStrategy.ToString().ToLowerInvariant();
 #pragma warning restore CA1308
+				var listed = games.Select(g => g.Identifier).ToHashSet(StringComparer.OrdinalIgnoreCase);
 				int unique = games.Count;
 				games = games.Where(Eligible).ToArray();
 				string summary = $"{unique} unique IDs, {games.Count} after filters (nof2p={Options.SkipFreeToPlay == true}, nodlc={Options.SkipDLC == true}).";
@@ -343,11 +346,26 @@ namespace ASFFreeGames.Commands {
 						continue;
 					}
 
-					foreach (var offer in games.OrderByDescending(g => g.IsForDlc)) {
+					Queue<RedditGameEntry> pending = new(games.OrderByDescending(g => g.IsForDlc));
+					Dictionary<GameIdentifier, GameIdentifier> parents = [];
+					int lookups = 0;
+					void Report(string note) {
+						output?.AppendLine(note);
+						bot.ArchiLogger.LogGenericInfo($"[FreeGames] {note}");
+					}
+					while (pending.TryDequeue(out var offer)) {
 
 						if (!GameIdentifier.TryParse(offer.Identifier, out var gid) || Owned(bot, gid)) continue;
-						if (context.HasApp(in gid) || requested.Contains(gid) || retry.AlreadyRetried(gid)) continue;
+						if (requested.Contains(gid) || retry.AlreadyRetried(gid)) continue;
+						bool mapped = parents.TryGetValue(gid, out var original);
+						if (mapped && (Owned(bot, original) || Options.IsBlacklisted(gid))) continue;
+						if (context.HasApp(in gid)) continue;
 						var info = details.GetValueOrDefault(offer.Identifier);
+						if (mapped) {
+							info = await SteamStore.Lookup(gid, cancellationToken).ConfigureAwait(false);
+							if (info?.BaseId != null && Options.SkipDLC == true) continue;
+							if (info == null && Options.SkipDLC == true) continue;
+						}
 						if (Requirement(info, key => Owned(bot, key)) is { } reason) {
 							var result = await EnsureBase(info, Options, requested, key => Owned(bot, key),
 								async app => (await bot.Actions.AddFreeLicenseApp(app).ConfigureAwait(false)).Item1,
@@ -369,17 +387,28 @@ namespace ASFFreeGames.Commands {
 						}
 						cancellationToken.ThrowIfCancellationRequested();
 						if (!bot.IsConnectedAndLoggedOn) break;
-						if (Owned(bot, gid) || !requested.Add(gid)) continue;
+						if ((mapped && Owned(bot, original)) || Owned(bot, gid) || !requested.Add(gid)) continue;
 						string? resp;
 						if (gid.Type == GameIdentifierType.App) {
 							var (status, _, _) = await bot.Actions.AddFreeLicenseApp((uint)gid.Id).ConfigureAwait(false);
 							resp = $"{gid}: {status}";
+							if (mapped) Report($"{original}: free app retry via {resp}");
 							retry.RateLimited = PackageRetry.IsLimited(status);
-							if (status is EResult.OK or EResult.Fail or EResult.NoMatch or EResult.InvalidParam)
+							if (!mapped && status is (EResult.OK or EResult.Fail or EResult.NoMatch or EResult.InvalidParam))
 								candidates.Add(gid);
 						} else {
-							using (LoggerFilter.DisableLoggingForAddLicenseCommonErrors(_ => !VerboseLog && requestSource != ECollectGameRequestSource.RequestedByUser && context.ShouldHideErrorLogForApp(in gid), bot)) {
-								resp = await bot.Commands.Response(EBotUserAccess.Operator, $"ADDLICENSE {bot.BotName} {gid}", cancellationToken: cancellationToken).ConfigureAwait(false);
+							var (status, detail) = await bot.Actions.AddFreeLicensePackage((uint)gid.Id, cancellationToken).ConfigureAwait(false);
+							resp = $"{gid}: {status}/{detail}";
+							retry.RateLimited = PackageRetry.IsLimited(status) || detail == EPurchaseResultDetail.RateLimited;
+							if (RetryByApp(status, detail) && !Owned(bot, gid) && lookups++ < PackageRetry.MaxChecks) {
+								Report(resp);
+								var ids = await SteamStore.ResolveApps(bot, (uint)gid.Id, Report, cancellationToken).ConfigureAwait(false);
+								Report(Mapping((uint)gid.Id, ids));
+								foreach (var app in NewApps(ids, listed, key => Options.IsBlacklisted(key) || Owned(bot, key) || requested.Contains(key))) {
+									if (parents.Count >= PackageRetry.MaxChecks) { Report("App retry limit reached."); break; }
+									if (!parents.TryAdd(app, gid)) continue;
+									pending.Enqueue(offer with { Identifier = app.ToString() });
+								}
 							}
 						}
 
@@ -407,6 +436,14 @@ namespace ASFFreeGames.Commands {
 					}
 					// Include delayed app notifications, counting the original offer only once.
 					confirmed.UnionWith(requested.Where(key => Owned(bot, key, before)));
+					foreach (var pair in parents) {
+						if (confirmed.Contains(pair.Value)) {
+							confirmed.Remove(pair.Key);
+							requested.Remove(pair.Key);
+						} else if (confirmed.Contains(pair.Key)) {
+							Report($"{pair.Value}: app {pair.Key} verified, original package not confirmed.");
+						}
+					}
 					foreach (var id in confirmed) {
 						lock (context) context.RegisterApp(in id);
 						save = true;

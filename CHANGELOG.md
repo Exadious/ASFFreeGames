@@ -1,3 +1,18 @@
+# ASFFreeGames 2.6.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.6.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+## Retry failed packages by app ID
+
+- Resolve package contents using the ASF cache, Steam PICS with a signed-in bot and the public Store API.
+- Retry eligible failed package requests, including AccessDenied/InvalidPackage, through Steam's free app license endpoint. Skip duplicates, existing licenses and blocked apps. Limit retries and stop on Steam rate limits.
+- Report mappings, request results and ownership separately. Add read-only `freegames apps <PackageID>`.
+- All 92 tests passed. Local ASF resolved package 264135 to app 844890. Public Store data was unavailable for 1963242, 1963238 and 1929633. Signed-in PICS lookup and live activation for these packages remain unverified.
+
+Stop ASF, replace the plugin DLL and restart. Keep your configuration. Try `freegames apps 1963242` with an online bot.
+
+---
+
 # ASFFreeGames 2.5.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.5.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3

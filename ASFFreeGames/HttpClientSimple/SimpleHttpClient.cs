@@ -42,7 +42,7 @@ public sealed class SimpleHttpClient : IDisposable {
 
 		SetExpectContinueProperty(HttpClient, false);
 
-		HttpClient.DefaultRequestHeaders.Add("User-Agent", "ASFFreeGames/2.5.0.0 (+https://github.com/Exadious/ASFFreeGames)");
+		HttpClient.DefaultRequestHeaders.Add("User-Agent", "ASFFreeGames/2.6.0.0 (+https://github.com/Exadious/ASFFreeGames)");
 		HttpClient.DefaultRequestHeaders.Add("DNT", "1");
 		HttpClient.DefaultRequestHeaders.Add("Sec-GPC", "1");
 
