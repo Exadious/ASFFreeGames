@@ -1,8 +1,8 @@
 # ASF-FreeGames
 
-**[Download ASFFreeGames 2.3.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
+**[Download ASFFreeGames 2.4.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
 
-This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.3.0.0).
+This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.4.0.0).
 
 ASF-FreeGames is an ArchiSteamFarm 7 plugin for discovering and claiming free Steam licenses from Steam Store, Reddit and Redlib.
 
@@ -10,7 +10,15 @@ ASF-FreeGames is an ArchiSteamFarm 7 plugin for discovering and claiming free St
 
 1. Use ASF 7 (tested with 7.0.0.12). Stop ASF and back up your plugin folder outside the plugins directory.
 2. Download [ASFFreeGames.zip](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip). Replace the old ASFFreeGames.dll in its existing folder. For a new installation extract into `plugins/ASFFreeGames/`. Keep your configuration and avoid duplicate DLLs.
-3. Restart ASF and check the log for ASFFreeGamesPlugin V2.3.0.0. The plugin can automatically request free licenses for logged-in bots.
+3. Restart ASF and check the log for ASFFreeGamesPlugin V2.4.0.0. The plugin can automatically request free licenses for logged-in bots.
+
+## Free package retry
+
+Run `freegames package 844890` to look up a free package for an app without claiming it. This reads the public Steam Store. A match does not guarantee account eligibility.
+
+For manual and scheduled collection, if a free app request returns no confirmed ownership, the plugin checks Steam for a single free license with a zero price. The package must list exactly that app. Conflicting prices, ambiguous offers, bundles and blacklisted IDs are skipped. The plugin uses ASF’s free-license endpoint and rechecks ownership. A successful response alone does not count as a new license.
+
+This retry is automatic and includes eligible AutoBase requests. Each bot checks up to ten app IDs per collection run, with at most one retry per app. Rate limits stop further requests. AutoBase settings and the requirement to verify the base game before requesting DLC still apply.
 
 ## AutoBase (optional)
 
@@ -25,6 +33,7 @@ Each missing base is requested at most once per bot per run. The plugin waits up
 | IPC command | Action | Requests licenses |
 | --- | --- | --- |
 | `freegames autobase [on/off]` | Check or change the global base-game setting | No |
+| `freegames package <AppID>` | Look up a free single-app package | No |
 | `freegames list` | Preview filtered offers with IDs, sources and known DLC requirements | No |
 | `freegames status` | Check Steam Store connectivity and candidate count | No |
 | `freegames steam` | Collect from Steam Store only | Yes |

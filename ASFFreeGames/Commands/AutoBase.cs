@@ -49,7 +49,8 @@ internal sealed partial class FreeGamesCommand {
         if (options.IsBlacklisted(id)) return BaseResult.Blocked;
         if (!requested.Add(id)) return BaseResult.Unconfirmed;
         EResult result = await claim(parent).ConfigureAwait(false);
-        if (result is EResult.RateLimitExceeded or EResult.LimitExceeded) return BaseResult.RateLimited;
+        if (PackageRetry.IsLimited(result)) return BaseResult.RateLimited;
+        if (result is EResult.AccessDenied or EResult.Banned or EResult.RegionLocked) return BaseResult.Blocked;
         if (result is not (EResult.OK or EResult.AlreadyOwned) && !owns(id)) return BaseResult.Unconfirmed;
         return await confirm(id, token).ConfigureAwait(false) ? BaseResult.Ready : BaseResult.Unconfirmed;
     }

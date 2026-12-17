@@ -1,3 +1,24 @@
+# ASFFreeGames 2.4.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.4.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+## Free package retry
+
+- Retry eligible unconfirmed app and DLC requests using a dynamically resolved Steam package ID. This also applies to AutoBase when enabled.
+- Require a unique free-license offer at zero price and check the package contains only the target app. Skip blacklisted, ambiguous, conflicting and already owned packages.
+- Recheck ownership after the retry. Count the original offer only once. Limit lookups to ten apps per bot per run and stop on rate limits.
+- Use `freegames package 844890` to inspect the current public offer without requesting any license. Availability can vary by region, time and account.
+
+## Upgrade
+
+Stop ASF, back up your previous plugin outside plugins, replace ASFFreeGames.dll and restart. Keep your configuration. Package retry is automatic for scheduled collection, `freegames` and `freegames steam`.
+
+## Verification
+
+75 tests passed. ASF 7.0.0.12 on Windows resolved the temporary Ishizuchi package 1919031 for app 844890 and excluded retail package 264135. License requests were simulated. No live Steam account was used.
+
+---
+
 # ASFFreeGames 2.3.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.3.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
