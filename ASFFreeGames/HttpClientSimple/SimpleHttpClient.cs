@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -17,8 +17,8 @@ public sealed class SimpleHttpClient : IDisposable {
 	private readonly HttpMessageHandler HttpMessageHandler;
 	private readonly HttpClient HttpClient;
 
-	public SimpleHttpClient(IWebProxy? proxy = null, long timeout = 25_000) {
-		SocketsHttpHandler handler = new();
+	public SimpleHttpClient(IWebProxy? proxy = null, long timeout = 25_000, bool allowRedirects = true) {
+		SocketsHttpHandler handler = new() { AllowAutoRedirect = allowRedirects };
 
 		SetPropertyWithLogging(handler, nameof(SocketsHttpHandler.AutomaticDecompression), DecompressionMethods.All);
 		SetPropertyWithLogging(handler, nameof(SocketsHttpHandler.MaxConnectionsPerServer), 5, debugLogLevel: true);
@@ -37,12 +37,12 @@ public sealed class SimpleHttpClient : IDisposable {
 #pragma warning disable CA5399
 		HttpClient = new HttpClient(handler, false);
 #pragma warning restore CA5399
-		SetPropertyWithLogging(HttpClient, nameof(HttpClient.DefaultRequestVersion), HttpVersion.Version30);
+		SetPropertyWithLogging(HttpClient, nameof(HttpClient.DefaultRequestVersion), HttpVersion.Version11);
 		SetPropertyWithLogging(HttpClient, nameof(HttpClient.Timeout), TimeSpan.FromMilliseconds(timeout));
 
 		SetExpectContinueProperty(HttpClient, false);
 
-		HttpClient.DefaultRequestHeaders.Add("User-Agent", "Lynx/2.8.8dev.9 libwww-FM/2.14 SSL-MM/1.4.1 GNUTLS/2.12.14");
+		HttpClient.DefaultRequestHeaders.Add("User-Agent", "ASFFreeGames/2.5.0.0 (+https://github.com/Exadious/ASFFreeGames)");
 		HttpClient.DefaultRequestHeaders.Add("DNT", "1");
 		HttpClient.DefaultRequestHeaders.Add("Sec-GPC", "1");
 

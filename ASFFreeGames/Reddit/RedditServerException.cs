@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using System.Net;
 
 namespace Maxisoft.ASF.Reddit;
 
 public class RedditServerException : Exception {
-	// A property to store the status code of the response
+	internal DateTimeOffset RetryAfter { get; init; }
 	public HttpStatusCode StatusCode { get; }
 
 	// A constructor that takes a message and a status code as parameters

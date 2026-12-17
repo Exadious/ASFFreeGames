@@ -6,6 +6,7 @@ using Maxisoft.ASF.HttpClientSimple;
 namespace Maxisoft.ASF.FreeGames.Strategies;
 
 public sealed record ListFreeGamesContext(ASFFreeGamesOptions Options, Lazy<SimpleHttpClient> HttpClient, uint Retry = 5) {
+	internal SourceReport Report { get; } = new();
 	public bool SteamOnly { get; init; }
 	public required SimpleHttpClientFactory HttpClientFactory { get; init; }
 	public EListFreeGamesStrategy PreviousSucessfulStrategy { get; set; }

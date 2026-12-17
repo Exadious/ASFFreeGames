@@ -1,3 +1,19 @@
+# ASFFreeGames 2.5.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.5.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+## Reddit and Redlib diagnostics
+
+- Parse multiline Redlib comment links with extra attributes. Recognize HTTP 200 challenge pages and try another instance.
+- Refresh the bundled directory, prioritize the last working mirror and pause failed hosts. Use HTTP/1.1 for compatibility.
+- Query Reddit comments directly and validate the JSON listing. Support an optional externally managed OAuth token via `FREEGAMES_REDDIT_ACCESS_TOKEN`. Anonymous Reddit may still return HTTP 403. Token refresh is external.
+- Add `freegames sources` for read-only diagnostics. Log per-source errors, timings, raw counts and filter totals even when another source succeeds.
+- Verified with 82 passing tests and a local ASF run using live Steam and Redlib data. Authenticated Reddit access was not tested.
+
+Stop ASF, replace the plugin DLL and restart. Keep your existing configuration. Check `freegames sources` and `freegames list` before collecting.
+
+---
+
 # ASFFreeGames 2.4.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.4.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3

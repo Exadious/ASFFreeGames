@@ -23,7 +23,7 @@ public sealed class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
             List<Source> sources = [
                 new(EListFreeGamesStrategy.SteamStore, async ct => {
                     var result = await SteamStore.Fetch(context.Options, ct).ConfigureAwait(false);
-                    if (result.Failed > 0) ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericWarning($"[FreeGames] Steam: {result.Failed}/{result.Total} searches unavailable.");
+                    if (result.Failed > 0) context.Report.Add($"Steam: {result.Failed}/{result.Total} searches unavailable.", true);
                     return result.Games;
                 })
             ];
@@ -35,22 +35,27 @@ public sealed class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
                     Retry = 1, HttpClient = new Lazy<SimpleHttpClient>(context.HttpClientFactory.CreateForRedlib)
                 }, ct)));
             }
-            var (games, successful) = await Combine(sources, cancellationToken).ConfigureAwait(false);
+            var (games, successful) = await Combine(sources, cancellationToken, context.Report).ConfigureAwait(false);
             context.PreviousSucessfulStrategy = successful;
             return games;
         } finally {
             gate.Release();
+            context.Report.Log();
         }
     }
 
     internal static async Task<(IReadOnlyCollection<RedditGameEntry>, EListFreeGamesStrategy)> Combine(
-        IEnumerable<Source> sources, CancellationToken token) {
+        IEnumerable<Source> sources, CancellationToken token, SourceReport? report = null) {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(TimeSpan.FromSeconds(12));
         async Task<(EListFreeGamesStrategy Name, IReadOnlyCollection<RedditGameEntry> Games)> Read(Source source) {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             try {
-                return (source.Name, await source.Read(budget.Token).ConfigureAwait(false));
+                var entries = await source.Read(budget.Token).ConfigureAwait(false);
+                report?.Add($"{source.Name}: {entries.Count} entries in {timer.ElapsedMilliseconds} ms");
+                return (source.Name, entries);
             } catch (Exception e) when (e is not OutOfMemoryException && !token.IsCancellationRequested) {
+                report?.Add($"{source.Name}: {SourceReport.Error(e)} after {timer.ElapsedMilliseconds} ms", true);
                 return (EListFreeGamesStrategy.None, Array.Empty<RedditGameEntry>());
             }
         }

@@ -71,6 +71,7 @@ namespace ASFFreeGames.Commands {
 						return FormatBotResponse(bot, sub.HasValue
 							? $"a/{appId}: free package s/{sub}. No license requested."
 							: $"a/{appId}: no unique free package verified. No license requested.");
+					case "SOURCES":
 					case "LIST":
 					case "STEAM":
 						return await HandleCollectCommand(bot, args[1].ToUpperInvariant(), cancellationToken).ConfigureAwait(false);
@@ -169,8 +170,8 @@ namespace ASFFreeGames.Commands {
 			StringBuilder output = new();
 			int collected = await CollectGames(bot is not null ? [bot] : Context.Bots.ToArray(), ECollectGameRequestSource.RequestedByUser, mode, output, token).ConfigureAwait(false);
 			if (collected == -2) return FormatBotResponse(bot, "Another FreeGames request is running. Please retry.");
-			if (collected < 0) return FormatBotResponse(bot, "Selected sources unavailable. Check ASF logs.");
-			if (mode != "LIST") output.Append(System.Globalization.CultureInfo.InvariantCulture, $"Verified {collected} new license(s).");
+			if (collected < 0 && mode != "SOURCES") return FormatBotResponse(bot, "Selected sources unavailable. Check ASF logs.");
+			if (mode is not ("LIST" or "SOURCES")) output.Append(System.Globalization.CultureInfo.InvariantCulture, $"Verified {collected} new license(s).");
 			return FormatBotResponse(bot, output.ToString().Trim());
 		}
 
@@ -285,6 +286,7 @@ namespace ASFFreeGames.Commands {
 					return -1;
 				}
 				finally {
+					if (mode == "SOURCES") output?.AppendLine(strategyContext.Report.ToString());
 					PreviousSucessfulStrategy = strategyContext.PreviousSucessfulStrategy;
 
 					if (Options.VerboseLog ?? false) {
@@ -295,7 +297,14 @@ namespace ASFFreeGames.Commands {
 #pragma warning disable CA1308
 				string remote = strategyContext.PreviousSucessfulStrategy.ToString().ToLowerInvariant();
 #pragma warning restore CA1308
+				int unique = games.Count;
 				games = games.Where(Eligible).ToArray();
+				string summary = $"{unique} unique IDs, {games.Count} after filters (nof2p={Options.SkipFreeToPlay == true}, nodlc={Options.SkipDLC == true}).";
+				ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericInfo("[FreeGames] " + summary);
+				if (mode == "SOURCES") {
+					output?.AppendLine(summary);
+					return 0;
+				}
 				var details = await Describe(games, cancellationToken).ConfigureAwait(false);
 				if (mode == "LIST") {
 					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"AutoBase: {AutoBaseState}");

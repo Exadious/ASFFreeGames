@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -36,9 +36,7 @@ public class RedlibInstanceList(ASFFreeGamesOptions options) : IRedlibInstanceLi
 		}
 
 		if (!Uri.TryCreate(Options.RedlibInstanceUrl, UriKind.Absolute, out Uri? uri)) {
-			ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericError("[FreeGames] Invalid redlib instances url: " + Options.RedlibInstanceUrl);
-
-			return await ListFromEmbedded(cancellationToken).ConfigureAwait(false);
+			throw new UriFormatException();
 		}
 
 #pragma warning disable CAC001
@@ -48,20 +46,20 @@ public class RedlibInstanceList(ASFFreeGamesOptions options) : IRedlibInstanceLi
 #pragma warning restore CAC001
 
 		if (!response.StatusCode.IsSuccessCode()) {
-			return await ListFromEmbedded(cancellationToken).ConfigureAwait(false);
+			response.Response.EnsureSuccessStatusCode();
 		}
 
 		JsonNode? node = await ParseJsonNode(response, cancellationToken).ConfigureAwait(false);
 
 		if (node is null) {
-			return await ListFromEmbedded(cancellationToken).ConfigureAwait(false);
+			throw new System.Text.Json.JsonException();
 		}
 
 		CheckUpToDate(node);
 
 		List<Uri> res = ParseUrls(node);
 
-		return res.Count > 0 ? res : await ListFromEmbedded(cancellationToken).ConfigureAwait(false);
+		return res.Count > 0 ? res : throw new System.Text.Json.JsonException();
 	}
 
 	internal static void CheckUpToDate(JsonNode node) {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -144,7 +144,7 @@ public static class RedlibHtmlParser {
 
 		startIndex += start;
 
-		int commentLinkIndex = html[start..startIndex].LastIndexOf("<a class=\"comment_link\"", StringComparison.InvariantCultureIgnoreCase);
+		int commentLinkIndex = html[start..startIndex].LastIndexOf("class=\"comment_link\"", StringComparison.InvariantCultureIgnoreCase);
 
 		if (commentLinkIndex < 0) {
 			throw new SkipAndContinueParsingException("No comment link found") { StartIndex = startIndex + 1 };

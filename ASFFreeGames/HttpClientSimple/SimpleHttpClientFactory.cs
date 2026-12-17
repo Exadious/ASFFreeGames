@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Net;
@@ -66,7 +66,7 @@ public sealed class SimpleHttpClientFactory(ASFFreeGamesOptions options) : IDisp
 			}
 
 #pragma warning disable CA2000
-			Tuple<WebProxy?, SimpleHttpClient> tuple = new(webProxy, new SimpleHttpClient(webProxy));
+			Tuple<WebProxy?, SimpleHttpClient> tuple = new(webProxy, new SimpleHttpClient(webProxy, allowRedirects: key != ECacheKey.Reddit));
 #pragma warning restore CA2000
 			Cache.Add(key, tuple);
 
