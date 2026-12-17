@@ -1,3 +1,19 @@
+# ASFFreeGames 2.9.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.9.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+## Consistent offer counts
+
+- Use the same per-bot inventory for `freegames list` and `freegames`. Apply ownership exclusions before counting, including Metrolink package 1946142 when app 4680240 is owned.
+- Group confirmed single-app package aliases and preserve source labels. Keep bundles and unknown mappings separate.
+- Report IDs after filters, expired and excluded entries, duplicates, distinct offers, ownership, blocked offers and eligible attempts. Confirm new ownership separately.
+- Look up missing Redlib titles through Steam when available. Reuse AutoBase plans during collection.
+- 109 tests passed. Local ASF with an offline test bot reported 32 offers for both commands. The signed-in Metrolink case is covered by a regression test.
+
+Stop ASF, replace the plugin DLL and restart. Keep your existing configuration.
+
+---
+
 # ASFFreeGames 2.8.0.0 (2026-12-17)
 
 ## Free starter editions and combined promotions

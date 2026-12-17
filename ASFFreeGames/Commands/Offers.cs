@@ -35,34 +35,22 @@ internal sealed partial class FreeGamesCommand {
         return $"requires missing base game {info.BaseName} (a/{parent}, {cost})";
     }
 
-    private static async Task<Dictionary<string, SteamStore.Details?>> Describe(IEnumerable<RedditGameEntry> games, CancellationToken token) {
+    private static async Task<Dictionary<string, SteamStore.Details?>> Describe(IEnumerable<RedditGameEntry> games, Dictionary<uint, (Promotion Window, uint[] Apps)> promos, CancellationToken token) {
         var result = new System.Collections.Concurrent.ConcurrentDictionary<string, SteamStore.Details>();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(TimeSpan.FromSeconds(10));
-        var dlcs = games.Where(g => g.IsForDlc).Take(20);
+        var dlcs = games.Where(g => g.IsForDlc || string.IsNullOrWhiteSpace(g.Title)).OrderByDescending(g => g.IsForDlc).Take(30);
         try {
             await Parallel.ForEachAsync(dlcs, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = budget.Token },
                 async (g, ct) => {
-                    if (GameIdentifier.TryParse(g.Identifier, out var id) && await SteamStore.Lookup(id, ct).ConfigureAwait(false) is { } info)
+                    if (!GameIdentifier.TryParse(g.Identifier, out var id)) return;
+                    if (id.Type == GameIdentifierType.Sub && promos.TryGetValue((uint)id.Id, out var promo) && promo.Apps is [> 0])
+                        id = new(promo.Apps[0], GameIdentifierType.App);
+                    if (await SteamStore.Lookup(id, ct).ConfigureAwait(false) is { } info)
                         result[g.Identifier] = info;
                 }).ConfigureAwait(false);
         } catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         return result.ToDictionary(k => k.Key, k => (SteamStore.Details?)k.Value);
-    }
-
-    private static void ListOffers(Bot? bot, IReadOnlyCollection<RedditGameEntry> games,
-        Dictionary<string, SteamStore.Details?> details, StringBuilder output, EListFreeGamesStrategy sources) {
-        output.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{games.Count} candidates after filters | Sources: {sources} | No licenses requested.");
-        foreach (var item in games) {
-            var info = details.GetValueOrDefault(item.Identifier);
-            string label = !string.IsNullOrWhiteSpace(item.Title) ? item.Title : info?.Name ?? "";
-            string state = "";
-            if (bot?.IsConnectedAndLoggedOn == true && GameIdentifier.TryParse(item.Identifier, out var id)) {
-                state = Owned(bot, id) ? " | owned" : Requirement(info, key => Owned(bot, key)) is { } reason ? $" | {reason}" : "";
-            } else if (info?.BaseId is uint parent) state = $" | requires {info.BaseName} (a/{parent})" + (info.Free == true ? " [free]" : "");
-            if (item.IsForDlc && info == null) state += " | dependency unknown";
-            output.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{item.Identifier} {label} [{item.Sources}]{state}");
-        }
     }
 
     // One shared wait for delayed Steam license notifications, including localized ASF responses.

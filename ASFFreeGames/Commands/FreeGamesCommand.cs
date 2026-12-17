@@ -328,68 +328,68 @@ namespace ASFFreeGames.Commands {
 						promos[sub] = (window.WithHistory(sub), apps);
 					}
 				}
-				games = games.Where(entry => {
-					if (!GameIdentifier.TryParse(entry.Identifier, out var key) || key.Type != GameIdentifierType.Sub) return true;
-					var window = promos[(uint)key.Id].Window;
-					if (CheckWindow(mode == "LIST" ? online : null, window) is not string reason) return true;
-					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{key}: skipped, {reason}.");
-					ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericInfo($"[FreeGames] {key}: skipped, {reason}.");
-					return false;
-				}).ToArray();
-				var details = await Describe(games, cancellationToken).ConfigureAwait(false);
-				if (mode == "LIST") {
-					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"AutoBase: {AutoBaseState}");
-					ListOffers(bots.FirstOrDefault(), games, details, output!, strategyContext.PreviousSucessfulStrategy);
-					if (online != null) {
-						foreach (var entry in games.Where(g => g.IsForDlc).Take(10)) {
-							if (!GameIdentifier.TryParse(entry.Identifier, out var key) || Owned(online, key)) continue;
-							var item = details.GetValueOrDefault(entry.Identifier);
-							if (Requirement(item, k => Owned(online, k)) != null &&
-								await FindPlan(online, key, item, cancellationToken).ConfigureAwait(false) is { } preview)
-								output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{key}: {preview}");
+				var details = await Describe(games, promos, cancellationToken).ConfigureAwait(false);
+				var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+				foreach (Bot bot in bots) {
+					cancellationToken.ThrowIfCancellationRequested();
+					if (Options.IsBlacklisted(bot)) continue;
+					bool connected = bot.IsConnectedAndLoggedOn;
+					bool Has(GameIdentifier key) => connected && Owned(bot, key);
+					void Report(string note) {
+						output?.AppendLine(note);
+						bot.ArchiLogger.LogGenericInfo($"[FreeGames] {note}");
+					}
+					var inventory = BuildInventory(games, promos, Has, now, Report);
+					var context = Context.BotContexts.GetBotContext(bot);
+					Dictionary<GameIdentifier, Plan> plans = [];
+					List<RedditGameEntry> ready = [];
+					List<string> rows = [];
+					int checks = 0;
+					foreach (var group in inventory.Groups) {
+						var item = group.Display;
+						if (!GameIdentifier.TryParse(item.Identifier, out var key)) continue;
+						var info = details.GetValueOrDefault(item.Identifier);
+						string state = group.Owned ? "owned" : "offline";
+						if (connected && !group.Owned) {
+							bool allowed = context != null && !context.HasApp(in key) && bot.GamesToRedeemInBackgroundCount == 0;
+							state = allowed ? "eligible to try" : "deferred";
+							if (allowed && Requirement(info, Has) is string reason) {
+								if (checks++ < PackageRetry.MaxChecks &&
+									await FindPlan(bot, key, info, cancellationToken).ConfigureAwait(false) is { } plan) {
+									plans[key] = plan;
+									state = plan.ToString();
+								} else {
+									allowed = Options.AutoBase && Options.SkipDLC != true && info?.Free == true &&
+										info.BaseId is uint parent && !Options.IsBlacklisted(new GameIdentifier(parent, GameIdentifierType.App));
+									state = allowed ? "AutoBase: " + reason : reason;
+								}
+							}
+							if (allowed) ready.Add(item);
+							else if (mode != "LIST") Report($"{key}: skipped, {state}.");
+						}
+						if (mode == "LIST") {
+							string label = string.IsNullOrWhiteSpace(item.Title) ? info?.Name ?? "" : item.Title;
+							if (!group.Owned && item.IsForDlc && info == null) state += " | dependency unknown";
+							rows.Add($"{string.Join(", ", group.Routes.Select(g => g.Identifier))} {label} [{item.Sources}] | {state}");
 						}
 					}
-					return 0;
-				}
-				output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Sources: {remote} | {games.Count} candidates after filters.");
-				LogNewGameCount(games, remote, VerboseLog || requestSource is ECollectGameRequestSource.RequestedByUser);
-
-				foreach (Bot bot in bots) {
-					if (cancellationToken.IsCancellationRequested) {
-						break;
-					}
-
-					if (!bot.IsConnectedAndLoggedOn) {
-						output?.AppendLine("Bot offline. No licenses requested.");
+					int blocked = inventory.Groups.Count(g => !g.Owned) - ready.Count;
+					Report($"{bot.BotName} | Sources: {remote} | {inventory.Summary(blocked, connected)}");
+					if (mode == "LIST") {
+						output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"AutoBase: {AutoBaseState} | No licenses requested.");
+						foreach (string row in rows) output?.AppendLine(row);
 						continue;
 					}
-
-					if (bot.GamesToRedeemInBackgroundCount > 0) {
-						continue;
-					}
-
-					if (Options.IsBlacklisted(bot)) {
-						continue;
-					}
-
+					if (!connected || context == null || bot.GamesToRedeemInBackgroundCount > 0) continue;
+					LogNewGameCount(ready, remote, VerboseLog || requestSource is ECollectGameRequestSource.RequestedByUser);
 					bool save = false;
 					HashSet<GameIdentifier> requested = [];
 					var before = bot.OwnedPackages.Keys.ToHashSet();
 					PackageRetry retry = new(Options, requested);
 					List<GameIdentifier> candidates = [];
-					BotContext? context = Context.BotContexts.GetBotContext(bot);
-
-					if (context is null) {
-						continue;
-					}
-
-					Queue<RedditGameEntry> pending = new(games.OrderByDescending(g => g.IsForDlc));
+					Queue<RedditGameEntry> pending = new(ready.OrderByDescending(g => g.IsForDlc));
 					Dictionary<GameIdentifier, GameIdentifier> parents = [];
-					int lookups = 0, editionChecks = 0;
-					void Report(string note) {
-						output?.AppendLine(note);
-						bot.ArchiLogger.LogGenericInfo($"[FreeGames] {note}");
-					}
+					int lookups = 0, editionChecks = checks;
 					while (pending.TryDequeue(out var offer)) {
 
 						if (!GameIdentifier.TryParse(offer.Identifier, out var gid) || Owned(bot, gid)) continue;
@@ -409,8 +409,10 @@ namespace ASFFreeGames.Commands {
 							if (info == null && Options.SkipDLC == true) continue;
 						}
 						if (Requirement(info, key => Owned(bot, key)) is { } reason) {
-							if (editionChecks++ < PackageRetry.MaxChecks &&
-								await FindPlan(bot, gid, info, cancellationToken).ConfigureAwait(false) is { } plan) {
+							var plan = plans.GetValueOrDefault(gid);
+							if (mapped && editionChecks++ < PackageRetry.MaxChecks)
+								plan = await FindPlan(bot, gid, info, cancellationToken).ConfigureAwait(false);
+							if (plan != null) {
 								await ApplyPlan(bot, plan, gid, requested, retry, Report, cancellationToken).ConfigureAwait(false);
 								if (retry.RateLimited) { Report("Steam rate limit reached."); break; }
 								continue;
