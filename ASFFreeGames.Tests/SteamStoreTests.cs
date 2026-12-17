@@ -84,7 +84,7 @@ public class SteamStoreTests(ITestOutputHelper output) {
     [Fact]
     public void MissingFreeBaseGameIsReported() {
         var dlc = SteamStore.ParseDetails("""{"42":{"data":{"name":"DLC","fullgame":{"appid":"123","name":"Base"}}}}""", 42);
-        var parent = SteamStore.ParseDetails("""{"123":{"data":{"name":"Base","is_free":true}}}""", 123);
+        var parent = SteamStore.ParseDetails("""{"123":{"data":{"name":"Base","type":"game","is_free":true}}}""", 123);
         var info = dlc with { Free = parent.Free };
         Assert.Contains("a/123, free", FreeGamesCommand.Requirement(info, _ => false));
         Assert.Null(FreeGamesCommand.Requirement(info, id => id == new GameIdentifier(123, GameIdentifierType.App)));

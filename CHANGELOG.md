@@ -1,3 +1,24 @@
+# ASFFreeGames 2.3.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.3.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+## AutoBase
+
+- Use `freegames autobase on` to enable automatic free base-game requests for all bots. Use `freegames autobase off` to disable them and `freegames autobase` to check the saved state. Changes require Master or Owner access. Default is off.
+- Manual and scheduled collection request an eligible free base once per bot per run. ASF must confirm ownership before the plugin requests the DLC. If verification takes longer than ten seconds, the DLC is skipped for this run.
+- AutoBase permits required free games even with `nof2p`. It respects `nodlc` and blacklists. Fixed loading of blacklist arrays. Paid and unknown-price dependencies are skipped. A base game can remain in your library if the DLC fails.
+- `freegames list` and `freegames status` display the setting without requesting licenses.
+
+## Upgrade
+
+Stop ASF, back up your plugin outside plugins, replace ASFFreeGames.dll and restart. Keep your configuration. Enable AutoBase explicitly if you want to use it. Docker users can also set FREEGAMES_AutoBase, which overrides command changes.
+
+## Verification
+
+66 tests passed. The local ASF 7.0.0.12 test confirmed persistence across reload and restart. Live Steam metadata identified World of Warships as the free base for Ishizuchi. License requests and ownership transitions were simulated. No live Steam account or NAS deployment was used.
+
+---
+
 # ASFFreeGames 2.2.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.2.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3

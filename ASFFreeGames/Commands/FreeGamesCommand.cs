@@ -61,13 +61,15 @@ namespace ASFFreeGames.Commands {
 		public async Task<string?> Execute(Bot? bot, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 			if (args.Length >= 2) {
 				switch (args[1].ToUpperInvariant()) {
+					case "AUTOBASE":
+						return await AutoBaseCommand(bot, args, 2, cancellationToken).ConfigureAwait(false);
 					case "LIST":
 					case "STEAM":
 						return await HandleCollectCommand(bot, args[1].ToUpperInvariant(), cancellationToken).ConfigureAwait(false);
 					case "STATUS":
 						try {
 							var result = await SteamStore.Fetch(Options, cancellationToken).ConfigureAwait(false);
-							return FormatBotResponse(bot, $"Steam Store: {result.Total - result.Failed}/{result.Total} searches OK, {result.Games.Count} candidates. No licenses requested.");
+							return FormatBotResponse(bot, $"AutoBase: {AutoBaseState}. Steam Store: {result.Total - result.Failed}/{result.Total} searches OK, {result.Games.Count} candidates. No licenses requested.");
 						} catch (IOException e) {
 							return FormatBotResponse(bot, e.Message);
 						}
@@ -80,7 +82,7 @@ namespace ASFFreeGames.Commands {
 					case CollectInternalCommandString:
 						return await HandleInternalCollectCommand(bot, args, cancellationToken).ConfigureAwait(false);
 					default:
-						return FormatBotResponse(bot, "Unknown FreeGames option. Use list, status, steam, set or reload.");
+						return FormatBotResponse(bot, "Unknown FreeGames option. Use list, status, steam, autobase, set or reload.");
 				}
 			}
 
@@ -95,6 +97,8 @@ namespace ASFFreeGames.Commands {
 
 			if (args.Length >= 3) {
 				switch (args[2].ToUpperInvariant()) {
+					case "AUTOBASE":
+						return await AutoBaseCommand(bot, args, 3, cancellationToken).ConfigureAwait(false);
 					case "VERBOSE":
 						Options.VerboseLog = true;
 						await SaveOptions(cancellationToken).ConfigureAwait(false);
@@ -286,6 +290,7 @@ namespace ASFFreeGames.Commands {
 				games = games.Where(Eligible).ToArray();
 				var details = await Describe(games, cancellationToken).ConfigureAwait(false);
 				if (mode == "LIST") {
+					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"AutoBase: {AutoBaseState}");
 					ListOffers(bots.FirstOrDefault(), games, details, output!, strategyContext.PreviousSucessfulStrategy);
 					return 0;
 				}
@@ -319,17 +324,26 @@ namespace ASFFreeGames.Commands {
 						continue;
 					}
 
-					foreach (var offer in games) {
+					foreach (var offer in games.OrderByDescending(g => g.IsForDlc)) {
 
 						if (!GameIdentifier.TryParse(offer.Identifier, out var gid) || Owned(bot, gid)) continue;
-						if (Requirement(details.GetValueOrDefault(offer.Identifier), key => Owned(bot, key)) is { } reason) {
-							string note = $"{gid}: {reason}";
+						if (context.HasApp(in gid) || requested.Contains(gid)) continue;
+						var info = details.GetValueOrDefault(offer.Identifier);
+						if (Requirement(info, key => Owned(bot, key)) is { } reason) {
+							var result = await EnsureBase(info, Options, requested, key => Owned(bot, key),
+								async app => (await bot.Actions.AddFreeLicenseApp(app).ConfigureAwait(false)).Item1,
+								(key, ct) => WaitForBase(bot, key, ct), cancellationToken).ConfigureAwait(false);
+							string note = result == BaseResult.Ready
+								? $"{gid}: base a/{info!.BaseId} verified, requesting DLC."
+								: $"{gid}: {reason}. AutoBase: {result}. DLC skipped.";
 							output?.AppendLine(note);
 							bot.ArchiLogger.LogGenericInfo($"[FreeGames] {note}");
-							continue;
+							if (result == BaseResult.RateLimited) break;
+							if (result != BaseResult.Ready) continue;
 						}
-						if (context.HasApp(in gid)) continue;
-						requested.Add(gid);
+						cancellationToken.ThrowIfCancellationRequested();
+						if (!bot.IsConnectedAndLoggedOn) break;
+						if (Owned(bot, gid) || !requested.Add(gid)) continue;
 						string? resp;
 
 						string cmd = $"ADDLICENSE {bot.BotName} {gid}";
@@ -362,7 +376,8 @@ namespace ASFFreeGames.Commands {
 					}
 					foreach (var id in requested.Except(confirmed)) {
 						output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{id}: ownership not confirmed");
-						var entry = games.First(g => g.Identifier == id.ToString());
+						var entry = games.FirstOrDefault(g => g.Identifier == id.ToString());
+						if (entry.Identifier == null) continue;
 						if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - entry.Date > DayInSeconds) {
 							lock (context) context.AppTickCount(in id, increment: true);
 						}

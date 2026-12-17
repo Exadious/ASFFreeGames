@@ -18,6 +18,10 @@ internal static partial class SteamStore {
         var app = doc.RootElement.GetProperty(id.ToString(CultureInfo.InvariantCulture)).GetProperty("data");
         string title = app.GetProperty("name").GetString() ?? $"a/{id}";
         bool? free = app.TryGetProperty("is_free", out var flag) ? flag.GetBoolean() : null;
+        if (free == true && (!app.TryGetProperty("type", out var type) || type.GetString() != "game"
+            || (app.TryGetProperty("steam_appid", out var actual) && actual.GetUInt32() != id)
+            || (app.TryGetProperty("price_overview", out var price) && price.TryGetProperty("final", out var final) && final.GetInt32() > 0)))
+            free = null;
         if (app.TryGetProperty("fullgame", out var parent) && uint.TryParse(parent.GetProperty("appid").ToString(), out uint baseId) && baseId != 0 && baseId != id)
             return new(title, baseId, parent.TryGetProperty("name", out var name) ? name.GetString() : null, free);
         return new(title, null, null, free);
@@ -45,7 +49,7 @@ internal static partial class SteamStore {
             if (item.BaseId is not uint parent) return item with { Free = null };
             dlc = item with { Free = null };
             var game = await ReadApp(parent, timeout.Token).ConfigureAwait(false);
-            return dlc with { Free = game.Free, BaseName = game.Name };
+            return dlc with { Free = game.BaseId == null ? game.Free : null, BaseName = game.Name };
         } catch (Exception e) when (e is HttpRequestException or JsonException or IOException or InvalidOperationException or
             System.Collections.Generic.KeyNotFoundException or FormatException or OperationCanceledException) {
             token.ThrowIfCancellationRequested();

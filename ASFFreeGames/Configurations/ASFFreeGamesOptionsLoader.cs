@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
@@ -21,13 +21,14 @@ public static class ASFFreeGamesOptionsLoader {
 		try {
 			IConfigurationRoot configurationRoot = CreateConfigurationRoot();
 
-			IEnumerable<string> blacklist = configurationRoot.GetValue("Blacklist", options.Blacklist) ?? options.Blacklist;
+			IEnumerable<string> blacklist = configurationRoot.GetSection("Blacklist").Get<string[]>() ?? options.Blacklist;
 			options.Blacklist = new HashSet<string>(blacklist, StringComparer.InvariantCultureIgnoreCase);
 
 			options.VerboseLog = configurationRoot.GetValue("VerboseLog", options.VerboseLog);
 			options.RecheckInterval = TimeSpan.FromMilliseconds(configurationRoot.GetValue("RecheckIntervalMs", options.RecheckInterval.TotalMilliseconds));
 			options.SkipFreeToPlay = configurationRoot.GetValue("SkipFreeToPlay", options.SkipFreeToPlay);
 			options.SkipDLC = configurationRoot.GetValue("SkipDLC", options.SkipDLC);
+			options.AutoBase = configurationRoot.GetValue("AutoBase", false);
 			options.RandomizeRecheckInterval = configurationRoot.GetValue("RandomizeRecheckInterval", options.RandomizeRecheckInterval);
 			options.Proxy = configurationRoot.GetValue("Proxy", options.Proxy);
 			options.RedditProxy = configurationRoot.GetValue("RedditProxy", options.RedditProxy);

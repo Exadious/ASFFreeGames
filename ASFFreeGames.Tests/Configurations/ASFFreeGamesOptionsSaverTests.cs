@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -21,6 +21,7 @@ public class ASFFreeGamesOptionsSaverTests {
 			RandomizeRecheckInterval = true,
 			SkipFreeToPlay = false,
 			SkipDLC = true,
+			AutoBase = true,
 			Blacklist = new HashSet<string> {
 				"game1",
 				"game2",
@@ -51,6 +52,7 @@ public class ASFFreeGamesOptionsSaverTests {
 		Assert.Equal(options.RandomizeRecheckInterval, deserializedOptions.RandomizeRecheckInterval);
 		Assert.Equal(options.SkipFreeToPlay, deserializedOptions.SkipFreeToPlay);
 		Assert.Equal(options.SkipDLC, deserializedOptions.SkipDLC);
+		Assert.True(deserializedOptions.AutoBase);
 		Assert.Equal(options.Blacklist, deserializedOptions.Blacklist);
 		Assert.Equal(options.VerboseLog, deserializedOptions.VerboseLog);
 		Assert.Equal(options.Proxy, deserializedOptions.Proxy);

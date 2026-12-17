@@ -1,8 +1,8 @@
 # ASF-FreeGames
 
-**[Download ASFFreeGames 2.2.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
+**[Download ASFFreeGames 2.3.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
 
-This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.2.0.0).
+This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.3.0.0).
 
 ASF-FreeGames is an ArchiSteamFarm 7 plugin for discovering and claiming free Steam licenses from Steam Store, Reddit and Redlib.
 
@@ -10,12 +10,21 @@ ASF-FreeGames is an ArchiSteamFarm 7 plugin for discovering and claiming free St
 
 1. Use ASF 7 (tested with 7.0.0.12). Stop ASF and back up your plugin folder outside the plugins directory.
 2. Download [ASFFreeGames.zip](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip). Replace the old ASFFreeGames.dll in its existing folder. For a new installation extract into `plugins/ASFFreeGames/`. Keep your configuration and avoid duplicate DLLs.
-3. Restart ASF and check the log for ASFFreeGamesPlugin V2.2.0.0. The plugin can automatically request free licenses for logged-in bots.
+3. Restart ASF and check the log for ASFFreeGamesPlugin V2.3.0.0. The plugin can automatically request free licenses for logged-in bots.
+
+## AutoBase (optional)
+
+AutoBase starts **off**. A Master or Owner can enable it for all bots with `freegames autobase on`. Use `freegames autobase` to check the setting or `freegames autobase off` to stop future requests. The aliases `freegames set autobase on` and `freegames set autobase off` also work. The setting is saved as `autoBase` in `config/freegames.json.config`. If you set `FREEGAMES_AutoBase` in Docker, the environment controls this option.
+
+When enabled, scheduled collection, `freegames` and `freegames steam` can add a missing free base game to your Steam library before claiming a DLC. This is an exception to `nof2p` for dependencies only. Bot and game blacklists and `nodlc` still apply. The plugin checks Steam metadata and requests a free license only. It never buys a game. The base game may remain in your library even if the DLC fails.
+
+Each missing base is requested at most once per bot per run. The plugin waits up to ten seconds for ASF to confirm ownership before requesting the DLC. A missing confirmation skips that DLC for this run. Check `freegames list` before using a collection command.
 
 ## Commands
 
 | IPC command | Action | Requests licenses |
 | --- | --- | --- |
+| `freegames autobase [on/off]` | Check or change the global base-game setting | No |
 | `freegames list` | Preview filtered offers with IDs, sources and known DLC requirements | No |
 | `freegames status` | Check Steam Store connectivity and candidate count | No |
 | `freegames steam` | Collect from Steam Store only | Yes |
@@ -27,7 +36,7 @@ Scheduled and manual collection query Steam Store, Reddit and Redlib concurrentl
 
 The Steam search checks up to 50 results per 100% discount category and the five newest free games if F2P is enabled. No Reddit proxy or API key is required. Steam requests use the system HTTP settings. Availability and store markup may vary.
 
-For up to 20 flagged DLC entries per scan the plugin checks Steam metadata within a shared ten-second budget. Single-app packages are supported. If ASF reports a missing base game, the plugin skips the DLC and displays the dependency with its price category when available. It does not claim a base game just because a DLC requires it. A base game may still appear as its own eligible offer. Unresolved dependencies are marked when metadata is unavailable.
+For up to 20 flagged DLC entries per scan the plugin checks Steam metadata within a shared ten-second budget. Single-app packages are supported. The plugin displays known dependencies and their price category. With AutoBase off it skips DLCs whose base game is missing. A base game may still appear as its own eligible offer. Unresolved dependencies are marked when metadata is unavailable.
 
 The plugin checks ASF licenses before claiming and waits up to four seconds after a batch for ownership notifications. A new package must match the requested package or contain the requested app. Delayed or missing package metadata can leave a claim unconfirmed. Verify later with `owns BOT APPID`. Existing settings and blacklists remain in effect.
 

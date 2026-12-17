@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -25,6 +25,9 @@ public class ASFFreeGamesOptions {
 	// ReSharper disable once InconsistentNaming
 	[JsonPropertyName("skipDLC")]
 	public bool? SkipDLC { get; set; }
+
+	[JsonPropertyName("autoBase")]
+	public bool AutoBase { get; set; }
 
 	// Use IReadOnlyCollection<string> instead of HashSet<string> for blacklist property
 	[JsonPropertyName("blacklist")]

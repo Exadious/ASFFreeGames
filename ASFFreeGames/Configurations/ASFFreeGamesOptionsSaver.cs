@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -45,6 +45,7 @@ public static class ASFFreeGamesOptionsSaver {
 		written += WriteNameAndProperty("randomizeRecheckInterval"u8, options.RandomizeRecheckInterval, buffer, written);
 		written += WriteNameAndProperty("skipFreeToPlay"u8, options.SkipFreeToPlay, buffer, written);
 		written += WriteNameAndProperty("skipDLC"u8, options.SkipDLC, buffer, written);
+		written += WriteNameAndProperty("autoBase"u8, options.AutoBase, buffer, written);
 		written += WriteNameAndProperty("blacklist"u8, options.Blacklist, buffer, written);
 		written += WriteNameAndProperty("verboseLog"u8, options.VerboseLog, buffer, written);
 		written += WriteNameAndProperty("proxy"u8, options.Proxy, buffer, written);

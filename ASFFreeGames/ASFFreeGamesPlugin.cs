@@ -74,6 +74,12 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, ArchiStea
 			CreateContext();
 		}
 
+		if (args.Length >= 3 && args[0].Equals("FREEGAMES", StringComparison.OrdinalIgnoreCase)
+			&& (args[1].Equals("AUTOBASE", StringComparison.OrdinalIgnoreCase)
+				|| (args[1].Equals("SET", StringComparison.OrdinalIgnoreCase) && args[2].Equals("AUTOBASE", StringComparison.OrdinalIgnoreCase)))
+			&& access < EBotUserAccess.Master) {
+			return "AutoBase requires Master access.";
+		}
 		return await CommandDispatcher.Execute(bot, message, args, steamID, cancellationToken).ConfigureAwait(false);
 	}
 
