@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -31,7 +31,7 @@ internal interface IASFFreeGamesPlugin {
 
 #pragma warning disable CA1812 // ASF uses this class during runtime
 [SuppressMessage("Design", "CA1001:Disposable fields")]
-internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotCommand2, IUpdateAware, IASFFreeGamesPlugin, IGitHubPluginUpdates {
+internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, ArchiSteamFarm.Plugins.Interfaces.IBotCommand, IUpdateAware, IASFFreeGamesPlugin, IGitHubPluginUpdates {
 	internal const string StaticName = nameof(ASFFreeGamesPlugin);
 	private const int CollectGamesTimeout = 3 * 60 * 1000;
 
@@ -69,23 +69,23 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotComma
 		_context.Value = new PluginContext(Bots, BotContextRegistry, Options, LoggerFilter) { CancellationTokenLazy = new Lazy<CancellationToken>(() => CancellationTokenSourceLazy.Value.Token) };
 	}
 
-	public async Task<string?> OnBotCommand(Bot? bot, EAccess access, string message, string[] args, ulong steamID = 0) {
+	public async Task<string?> OnBotCommand(Bot? bot, EBotUserAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 		if (!Context.Valid) {
 			CreateContext();
 		}
 
-		return await CommandDispatcher.Execute(bot, message, args, steamID).ConfigureAwait(false);
+		return await CommandDispatcher.Execute(bot, message, args, steamID, cancellationToken).ConfigureAwait(false);
 	}
 
-	public async Task OnBotDestroy(Bot bot) => await RemoveBot(bot).ConfigureAwait(false);
+	public async Task OnBotDestroy(Bot bot, CancellationToken cancellationToken = default) => await RemoveBot(bot).ConfigureAwait(false);
 
-	public async Task OnBotDisconnected(Bot bot, EResult reason) => await RemoveBot(bot).ConfigureAwait(false);
+	public async Task OnBotDisconnected(Bot bot, EResult reason, CancellationToken cancellationToken = default) => await RemoveBot(bot).ConfigureAwait(false);
 
-	public Task OnBotInit(Bot bot) => Task.CompletedTask;
+	public Task OnBotInit(Bot bot, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-	public async Task OnBotLoggedOn(Bot bot) => await RegisterBot(bot).ConfigureAwait(false);
+	public async Task OnBotLoggedOn(Bot bot, CancellationToken cancellationToken = default) => await RegisterBot(bot).ConfigureAwait(false);
 
-	public Task OnLoaded() {
+	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		if (VerboseLog) {
 			ArchiLogger.LogGenericInfo($"Loaded {Name}");
 		}
@@ -93,7 +93,7 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotComma
 		return Task.CompletedTask;
 	}
 
-	public async Task OnASFInit(IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null) {
+	public async Task OnASFInit(IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null, CancellationToken cancellationToken = default) {
 		ASFFreeGamesOptionsLoader.Bind(ref OptionsField);
 		JsonElement? jsonElement = GlobalDatabase?.LoadFromJsonStorage($"{Name}.Verbose");
 
@@ -104,9 +104,9 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotComma
 		await SaveOptions(CancellationToken).ConfigureAwait(false);
 	}
 
-	public async Task OnUpdateFinished(Version currentVersion, Version newVersion) => await SaveOptions(Context.CancellationToken).ConfigureAwait(false);
+	public async Task OnUpdateFinished(Version currentVersion, Version newVersion, CancellationToken cancellationToken = default) => await SaveOptions(Context.CancellationToken).ConfigureAwait(false);
 
-	public Task OnUpdateProceeding(Version currentVersion, Version newVersion) => Task.CompletedTask;
+	public Task OnUpdateProceeding(Version currentVersion, Version newVersion, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
 	public async void CollectGamesOnClock(object? source) {
 		CollectIntervalManager.RandomlyChangeCollectInterval(source);
@@ -144,7 +144,7 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotComma
 				string cmd = $"FREEGAMES {FreeGamesCommand.CollectInternalCommandString} " + string.Join(' ', reorderedBots.Select(static bot => bot.BotName));
 
 				try {
-					await OnBotCommand(null, EAccess.None, cmd, cmd.Split()).ConfigureAwait(false);
+					await OnBotCommand(null, EBotUserAccess.None, cmd, cmd.Split(), cancellationToken: cts.Token).ConfigureAwait(false);
 				}
 				catch (Exception ex) {
 					ArchiLogger.LogGenericWarning($"Failed to execute scheduled free games collection: {ex.Message}");
@@ -198,7 +198,7 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotComma
 	private async Task<string?> SaveOptions(CancellationToken cancellationToken) {
 		if (!cancellationToken.IsCancellationRequested) {
 			const string cmd = $"FREEGAMES {FreeGamesCommand.SaveOptionsInternalCommandString}";
-			async Task<string?> continuation() => await OnBotCommand(Bots.FirstOrDefault()!, EAccess.None, cmd, cmd.Split()).ConfigureAwait(false);
+			async Task<string?> continuation() => await OnBotCommand(Bots.FirstOrDefault()!, EBotUserAccess.None, cmd, cmd.Split(), cancellationToken: cancellationToken).ConfigureAwait(false);
 
 			string? result;
 
@@ -227,7 +227,7 @@ internal sealed class ASFFreeGamesPlugin : IASF, IBot, IBotConnection, IBotComma
 
 	bool IGitHubPluginUpdates.CanUpdate => Updater.CanUpdate;
 
-	Task<Uri?> IGitHubPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, bool stable, bool forced) => Updater.GetTargetReleaseURL(asfVersion, asfVariant, asfUpdate, stable, forced);
+	Task<Uri?> IGitHubPluginUpdates.GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, bool stable, bool forced, CancellationToken cancellationToken) => Updater.GetTargetReleaseURL(asfVersion, asfVariant, asfUpdate, stable, forced, cancellationToken);
 	#endregion
 }
 

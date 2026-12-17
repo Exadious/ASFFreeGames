@@ -1,22 +1,30 @@
 <Project>
-	<Import Project="ArchiSteamFarm/Directory.Build.props" />
+	<PropertyGroup>
+        <Nullable>enable</Nullable>
+        <AsfDir Condition="'$(AsfDir)' == ''">$(MSBuildThisFileDirectory)artifacts/asf</AsfDir>
+    </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(AsfDir)/ArchiSteamFarm.dll;$(AsfDir)/SteamKit2.dll;$(AsfDir)/NLog.dll;$(AsfDir)/System.Composition.AttributedModel.dll" />
+    <PackageReference Include="JetBrains.Annotations" PrivateAssets="all" />
+  </ItemGroup>
 
 	<PropertyGroup>
 		<PluginName>ASFFreeGames</PluginName>
-		<Version>1.9.0.0</Version>
-		<TargetFramework>net9.0</TargetFramework>
+		<Version>2.0.0.0</Version>
+		<TargetFramework>net11.0</TargetFramework>
 	</PropertyGroup>
 
 	<PropertyGroup>
-		<AnalysisMode>AllEnabledByDefault</AnalysisMode>
+		<AnalysisMode>Default</AnalysisMode>
 		<ApplicationIcon />
 		<Authors>Maxisoft</Authors>
 		<Company>$(Authors)</Company>
 		<Copyright>Copyright © 2022-$([System.DateTime]::UtcNow.Year) $(Company)</Copyright>
 		<Description>Gather free steam games</Description>
 		<PackageIcon />
-		<PackageLicenseExpression>AGPL</PackageLicenseExpression>
-		<PackageProjectUrl>https://github.com/$(Company)/$(PluginName)</PackageProjectUrl>
+		<PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+		<PackageProjectUrl>https://github.com/Exadious/$(PluginName)</PackageProjectUrl>
 		<PackageReleaseNotes>$(PackageProjectUrl)/releases</PackageReleaseNotes>
 		<RepositoryUrl>$(PackageProjectUrl).git</RepositoryUrl>
 	</PropertyGroup>

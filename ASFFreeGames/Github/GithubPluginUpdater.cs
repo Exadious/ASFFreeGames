@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using ArchiSteamFarm;
@@ -9,7 +9,7 @@ using ArchiSteamFarm.Web.GitHub.Data;
 namespace Maxisoft.ASF.Github;
 
 public class GithubPluginUpdater(Lazy<Version> version) {
-	public const string RepositoryName = "maxisoft/ASFFreeGames";
+	public const string RepositoryName = "Exadious/ASFFreeGames";
 	public bool CanUpdate { get; internal set; } = true;
 
 	private Version CurrentVersion => version.Value;
@@ -30,7 +30,7 @@ public class GithubPluginUpdater(Lazy<Version> version) {
 		ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericDebug($"{nameof(GithubPluginUpdater)}: {message}");
 	}
 
-	public async Task<Uri?> GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, bool stable, bool forced) {
+	public async Task<Uri?> GetTargetReleaseURL(Version asfVersion, string asfVariant, bool asfUpdate, bool stable, bool forced, System.Threading.CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(asfVersion);
 		ArgumentException.ThrowIfNullOrEmpty(asfVariant);
 
@@ -46,7 +46,7 @@ public class GithubPluginUpdater(Lazy<Version> version) {
 			return null;
 		}
 
-		ReleaseResponse? releaseResponse = await GitHubService.GetLatestRelease(RepositoryName).ConfigureAwait(false);
+		ReleaseResponse? releaseResponse = await GitHubService.GetLatestRelease(RepositoryName, cancellationToken: cancellationToken).ConfigureAwait(false);
 
 		if (releaseResponse == null) {
 			LogGenericError("GetLatestRelease returned null");
@@ -81,7 +81,7 @@ public class GithubPluginUpdater(Lazy<Version> version) {
 			return null;
 		}
 
-		ReleaseAsset? asset = releaseResponse.Assets.FirstOrDefault(static asset => asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && (asset.Size > (1 << 18)));
+		ReleaseAsset? asset = releaseResponse.Assets.FirstOrDefault(static asset => asset.Name.Equals("ASFFreeGames.zip", StringComparison.OrdinalIgnoreCase) && asset.Size > 0);
 
 		if ((asset == null) || !releaseResponse.Assets.Contains(asset)) {
 			LogGenericError($"GetLatestRelease for version {newVersion} returned no valid assets");

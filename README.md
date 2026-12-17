@@ -1,6 +1,8 @@
 # ASF-FreeGames
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0) [![Plugin-ci](https://github.com/maxisoft/ASFFreeGames/actions/workflows/ci.yml/badge.svg)](https://github.com/maxisoft/ASFFreeGames/actions/workflows/ci.yml) [![Github All Releases](https://img.shields.io/github/downloads/maxisoft/ASFFreeGames/total.svg)]()
+**[Download ASFFreeGames 2.0.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
+
+This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.0.0.0).
 
 ## Description
 
@@ -8,16 +10,11 @@ ASF-FreeGames is a **[plugin](https://github.com/JustArchiNET/ArchiSteamFarm/wik
 
 ---
 
-## Requirements
-
-- ✅ a working [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) environment
-
 ## Installation
 
-- 🔽 Download latest [Dll](https://github.com/maxisoft/ASFFreeGames/releases) from the release page
-- ➡️ Move the **dll** into the `plugins` folder of your *ArchiSteamFarm* installation
-- 🔄 (re)start ArchiSteamFarm
-- 🎉 Have fun
+1. Use ASF 7 (tested with 7.0.0.12). Stop ASF and back up your plugin folder outside the plugins directory.
+2. Download [ASFFreeGames.zip](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip). Replace the old ASFFreeGames.dll in its existing folder. For a new installation extract into `plugins/ASFFreeGames/`. Keep your configuration and avoid duplicate DLLs.
+3. Restart ASF and check the log for ASFFreeGamesPlugin V2.0.0.0. The plugin can automatically request free licenses for logged-in bots.
 
 ## How does it work
 
@@ -82,6 +79,13 @@ The plugin supports checking for updates on GitHub. You can enable automatic upd
 
 ### Compilation
 
-Simply execute `dotnet build ASFFreeGames -c Release` and find the dll in `ASFFreeGames/bin` folder, which you can drag to ASF's `plugins` folder.
+Install .NET SDK 11. Extract the official [ASF-generic.zip for 7.0.0.12](https://github.com/JustArchiNET/ArchiSteamFarm/releases/tag/7.0.0.12) to `artifacts/asf/` in this checkout. The folder should contain ArchiSteamFarm.dll. The upstream submodule is optional.
+
+```sh
+dotnet test ASFFreeGames.Tests -c Release
+dotnet build ASFFreeGames -c Release
+```
+
+Package only `ASFFreeGames/bin/Release/net11.0/ASFFreeGames.dll` with the license and changelog. ASF supplies the runtime dependencies.
 
 [![GitHub sponsor](https://img.shields.io/badge/GitHub-sponsor-ea4aaa.svg?logo=github-sponsors)](https://github.com/sponsors/maxisoft)

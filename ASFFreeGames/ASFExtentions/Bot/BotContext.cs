@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
@@ -110,7 +110,7 @@ internal sealed class BotContext : IDisposable {
 			return string.Empty;
 		}
 
-		string file = bot.GetFilePath(Bot.EFileType.Config);
+		string file = bot.GetFilePath(ArchiSteamFarm.Steam.EBotFileType.Config);
 
 		string res = file.Replace(".json", CompletedAppList.FileExtension, StringComparison.InvariantCultureIgnoreCase);
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -321,7 +321,7 @@ namespace ASFFreeGames.Commands {
 						}
 
 						using (LoggerFilter.DisableLoggingForAddLicenseCommonErrors(_ => !VerboseLog && (requestSource is not ECollectGameRequestSource.RequestedByUser) && context.ShouldHideErrorLogForApp(in gid), bot)) {
-							resp = await bot.Commands.Response(EAccess.Operator, cmd).ConfigureAwait(false);
+							resp = await bot.Commands.Response(EBotUserAccess.Operator, cmd, cancellationToken: cancellationToken).ConfigureAwait(false);
 						}
 
 						bool success = false;

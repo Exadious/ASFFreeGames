@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -57,6 +57,7 @@ public partial class LoggerFilter {
             LinkedListNode<Func<LogEventInfo, bool>> node = filters.AddLast(filter);
             LoggingConfiguration? config = logger.Factory.Configuration;
 
+            if (config is null) { return new LoggerRemoveFilterDisposable(node); }
             bool reconfigure = false;
 
             foreach (LoggingRule loggingRule in config.LoggingRules.Where(loggingRule => !loggingRule.Filters.Any(f => ReferenceEquals(f, MethodFilter)))) {
