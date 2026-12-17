@@ -340,6 +340,15 @@ namespace ASFFreeGames.Commands {
 				if (mode == "LIST") {
 					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"AutoBase: {AutoBaseState}");
 					ListOffers(bots.FirstOrDefault(), games, details, output!, strategyContext.PreviousSucessfulStrategy);
+					if (online != null) {
+						foreach (var entry in games.Where(g => g.IsForDlc).Take(10)) {
+							if (!GameIdentifier.TryParse(entry.Identifier, out var key) || Owned(online, key)) continue;
+							var item = details.GetValueOrDefault(entry.Identifier);
+							if (Requirement(item, k => Owned(online, k)) != null &&
+								await FindPlan(online, key, item, cancellationToken).ConfigureAwait(false) is { } preview)
+								output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{key}: {preview}");
+						}
+					}
 					return 0;
 				}
 				output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Sources: {remote} | {games.Count} candidates after filters.");
@@ -376,7 +385,7 @@ namespace ASFFreeGames.Commands {
 
 					Queue<RedditGameEntry> pending = new(games.OrderByDescending(g => g.IsForDlc));
 					Dictionary<GameIdentifier, GameIdentifier> parents = [];
-					int lookups = 0;
+					int lookups = 0, editionChecks = 0;
 					void Report(string note) {
 						output?.AppendLine(note);
 						bot.ArchiLogger.LogGenericInfo($"[FreeGames] {note}");
@@ -400,6 +409,12 @@ namespace ASFFreeGames.Commands {
 							if (info == null && Options.SkipDLC == true) continue;
 						}
 						if (Requirement(info, key => Owned(bot, key)) is { } reason) {
+							if (editionChecks++ < PackageRetry.MaxChecks &&
+								await FindPlan(bot, gid, info, cancellationToken).ConfigureAwait(false) is { } plan) {
+								await ApplyPlan(bot, plan, gid, requested, retry, Report, cancellationToken).ConfigureAwait(false);
+								if (retry.RateLimited) { Report("Steam rate limit reached."); break; }
+								continue;
+							}
 							var result = await EnsureBase(info, Options, requested, key => Owned(bot, key),
 								app => ClaimApp(bot, app, Report),
 								(key, ct) => WaitForBase(bot, key, ct), cancellationToken).ConfigureAwait(false);

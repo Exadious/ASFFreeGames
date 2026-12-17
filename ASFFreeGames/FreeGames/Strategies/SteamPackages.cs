@@ -58,6 +58,16 @@ internal static partial class SteamStore {
             && (!package.TryGetProperty("price", out var price) || (Number(price, "final", out uint final) && final == 0));
     }
 
+    internal static async Task<uint?> FindFreeSub(uint appId, CancellationToken token) {
+        try {
+            var json = await Client.GetStringAsync(new Uri($"https://store.steampowered.com/api/appdetails?appids={appId}&l=english"), token).ConfigureAwait(false);
+            return FreePackage(json, appId);
+        } catch (Exception e) when (e is IOException or HttpRequestException or JsonException or OperationCanceledException) {
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
     internal static async Task<uint?> ResolveFreePackage(uint appId, CancellationToken token) {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(TimeSpan.FromSeconds(6));

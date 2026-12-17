@@ -1,8 +1,8 @@
 # ASF-FreeGames
 
-**[Download ASFFreeGames 2.7.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
+**[Download ASFFreeGames 2.8.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
 
-This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.7.0.0).
+This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.8.0.0).
 
 ASF-FreeGames is an ArchiSteamFarm 7 plugin for discovering and claiming free Steam licenses from Steam Store, Reddit and Redlib.
 
@@ -10,7 +10,11 @@ ASF-FreeGames is an ArchiSteamFarm 7 plugin for discovering and claiming free St
 
 1. Use ASF 7 (tested with 7.0.0.12). Stop ASF and back up your plugin folder outside the plugins directory.
 2. Download [ASFFreeGames.zip](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip). Replace the old ASFFreeGames.dll in its existing folder. For a new installation extract into `plugins/ASFFreeGames/`. Keep your configuration and avoid duplicate DLLs.
-3. Restart ASF and check the log for ASFFreeGamesPlugin V2.7.0.0. The plugin can automatically request free licenses for logged-in bots.
+3. Restart ASF and check the log for ASFFreeGamesPlugin V2.8.0.0. The plugin can automatically request free licenses for logged-in bots.
+
+## Free starter editions and DLC packages
+
+With AutoBase enabled, the plugin checks for an explicitly free, zero-price license when a DLC app requires a missing paid base game. It verifies package contents and accepts either a package containing exactly the DLC and base game or two separate single-app packages. In the latter case the bot waits for confirmed base ownership before claiming the DLC. Use `freegames list` to preview matching packages. Extra content required to play a DLC is not automatically purchased.
 
 ## Promotion dates and Steam grants
 

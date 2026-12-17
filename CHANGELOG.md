@@ -1,3 +1,14 @@
+# ASFFreeGames 2.8.0.0 (2026-12-17)
+
+## Free starter editions and combined promotions
+
+- AutoBase checks for a free package containing the base game and DLC or a free starter edition followed by a free DLC package.
+- Verify zero-price license flags and exact package contents. Respect blacklists, ownership, promotion windows and rate limits. Wait for the base game before requesting a separate DLC.
+- Preview available package combinations with `freegames list`. No new configuration is needed.
+- 105 tests passed, including live Store lookups. The three package claims were verified manually in ASF. The automated claim path has not been run against a signed-in account.
+
+---
+
 # ASFFreeGames 2.7.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.7.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3

@@ -16,6 +16,7 @@ namespace ASFFreeGames.Commands;
 internal sealed class PackageRetry(ASFFreeGamesOptions options, HashSet<GameIdentifier> requested) {
     private readonly HashSet<uint> checkedApps = [];
     private readonly HashSet<GameIdentifier> sentPackages = [];
+    internal bool ReservePackage(GameIdentifier sub) => !requested.Contains(sub) && sentPackages.Add(sub);
     internal bool AlreadyRetried(GameIdentifier id) => sentPackages.Contains(id);
     internal bool RateLimited { get; set; }
     internal const int MaxChecks = 10;
@@ -38,7 +39,7 @@ internal sealed class PackageRetry(ASFFreeGamesOptions options, HashSet<GameIden
         GameIdentifier package = new(sub, GameIdentifierType.Sub);
         token.ThrowIfCancellationRequested();
         if (owned(app) || owned(package) || options.IsBlacklisted(package) || options.IsBlacklisted(app)
-            || requested.Contains(package) || !sentPackages.Add(package)) return null;
+            || !ReservePackage(package)) return null;
         // Never send a cart/purchase request, even if the public store data is stale.
         (EResult result, EPurchaseResultDetail detail) = await request(sub, token).ConfigureAwait(false);
         RateLimited = IsLimited(result) || detail == EPurchaseResultDetail.RateLimited;
