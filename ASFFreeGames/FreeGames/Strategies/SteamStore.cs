@@ -14,6 +14,8 @@ using Maxisoft.ASF.Reddit;
 namespace Maxisoft.ASF.FreeGames.Strategies;
 
 internal static partial class SteamStore {
+    [GeneratedRegex(@"<span class=""title"">([^<]+)</span>")]
+    private static partial Regex TitleRegex();
     private static readonly HttpClient Client = new(new HttpClientHandler {
         AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = false, UseCookies = false
     }) { MaxResponseContentBufferSize = 2_000_000, Timeout = TimeSpan.FromSeconds(8) };
@@ -71,7 +73,9 @@ internal static partial class SteamStore {
             if (kind == ERedditGameEntryKind.FreeToPlay) {
                 if (!body.Contains("discount_final_price free\"", StringComparison.Ordinal)) continue;
             } else if (!body.Contains("data-discount=\"100\"", StringComparison.Ordinal)) continue;
-            games.Add(new RedditGameEntry($"a/{id}", kind, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            games.Add(new RedditGameEntry($"a/{id}", kind, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) {
+                Title = WebUtility.HtmlDecode(TitleRegex().Match(body).Groups[1].Value)
+            });
             if (games.Count >= (kind == ERedditGameEntryKind.FreeToPlay ? 5 : 50)) break;
         }
         if (!recognized) throw new JsonException("Unrecognized Steam result rows.");

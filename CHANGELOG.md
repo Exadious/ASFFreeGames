@@ -1,3 +1,23 @@
+# ASFFreeGames 2.2.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.2.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+- Manual and scheduled collection now merge Steam Store, Reddit and Redlib results in parallel. Duplicate IDs retain source labels and filters. A failed source no longer discards successful results.
+- Run `freegames list` to preview filtered candidates without requesting licenses. Use `freegames steam` to claim Steam Store offers only. The existing `freegames status` diagnostic remains read-only.
+- Detect missing base games for flagged DLCs and label free base games using Steam metadata. Skip known missing dependencies without requesting the parent automatically. Lookups are limited to 20 entries and ten seconds per scan. Multi-app packages may remain unresolved.
+- Verify new ownership against ASF package notifications and app mappings before counting claims. A delayed update can remain unconfirmed. Pre-existing packages and numeric app/package ID collisions do not count as new claims.
+- Unknown subcommands now show usage instead of starting collection.
+
+## Upgrade
+
+Stop ASF 7, back up the previous plugin outside plugins, replace ASFFreeGames.dll and restart. Keep your configuration. Review `freegames list` before collecting. Scheduled collection now includes Steam Store offers even when Reddit or Redlib succeeds.
+
+## Verification
+
+56 tests passed, including live Steam metadata, source merging, cancellation and ownership simulations. Tested all four commands in ASF 7.0.0.12 on Windows with a disabled bot. No live license requests were made. Linux Docker and live Steam ownership changes were not tested.
+
+---
+
 # ASFFreeGames 2.1.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.1.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3

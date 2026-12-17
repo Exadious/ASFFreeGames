@@ -76,9 +76,7 @@ internal sealed class BotContext : IDisposable {
 			return true;
 		}
 
-		Bot? bot = Bot.GetBot(BotIdentifier);
-
-		return bot is not null && BotPackageChecker.BotOwnsPackage(bot, checked((uint) gameIdentifier.Id));
+		return false;
 	}
 
 	public async Task LoadFromFileSystem(CancellationToken cancellationToken = default) {

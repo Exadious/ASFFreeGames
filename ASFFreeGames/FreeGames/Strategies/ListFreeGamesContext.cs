@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using ASFFreeGames.Configurations;
 using Maxisoft.ASF.HttpClientSimple;
 
@@ -6,6 +6,7 @@ using Maxisoft.ASF.HttpClientSimple;
 namespace Maxisoft.ASF.FreeGames.Strategies;
 
 public sealed record ListFreeGamesContext(ASFFreeGamesOptions Options, Lazy<SimpleHttpClient> HttpClient, uint Retry = 5) {
+	public bool SteamOnly { get; init; }
 	public required SimpleHttpClientFactory HttpClientFactory { get; init; }
 	public EListFreeGamesStrategy PreviousSucessfulStrategy { get; set; }
 

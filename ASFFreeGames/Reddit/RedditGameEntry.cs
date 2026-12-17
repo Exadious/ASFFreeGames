@@ -1,6 +1,10 @@
-﻿namespace Maxisoft.ASF.Reddit;
+using Maxisoft.ASF.FreeGames.Strategies;
+namespace Maxisoft.ASF.Reddit;
 
 public readonly record struct RedditGameEntry(string Identifier, ERedditGameEntryKind Kind, long Date) {
+	public EListFreeGamesStrategy Sources { get; init; }
+	public string? Title { get; init; }
+
 	/// <summary>
 	///     Indicates that the entry a DLC or a required game linked to a free DLC entry
 	/// </summary>

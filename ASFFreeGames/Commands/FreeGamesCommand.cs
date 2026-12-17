@@ -22,7 +22,7 @@ using SteamKit2;
 
 namespace ASFFreeGames.Commands {
 	// Implement the IBotCommand interface
-	internal sealed class FreeGamesCommand(ASFFreeGamesOptions options) : IBotCommand, IDisposable {
+	internal sealed partial class FreeGamesCommand(ASFFreeGamesOptions options) : IBotCommand, IDisposable {
 		public void Dispose() {
 			Strategy.Dispose();
 
@@ -61,6 +61,9 @@ namespace ASFFreeGames.Commands {
 		public async Task<string?> Execute(Bot? bot, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 			if (args.Length >= 2) {
 				switch (args[1].ToUpperInvariant()) {
+					case "LIST":
+					case "STEAM":
+						return await HandleCollectCommand(bot, args[1].ToUpperInvariant(), cancellationToken).ConfigureAwait(false);
 					case "STATUS":
 						try {
 							var result = await SteamStore.Fetch(Options, cancellationToken).ConfigureAwait(false);
@@ -76,10 +79,12 @@ namespace ASFFreeGames.Commands {
 						return await HandleInternalSaveOptionsCommand(bot, cancellationToken).ConfigureAwait(false);
 					case CollectInternalCommandString:
 						return await HandleInternalCollectCommand(bot, args, cancellationToken).ConfigureAwait(false);
+					default:
+						return FormatBotResponse(bot, "Unknown FreeGames option. Use list, status, steam, set or reload.");
 				}
 			}
 
-			return await HandleCollectCommand(bot).ConfigureAwait(false);
+			return await HandleCollectCommand(bot, "ALL", cancellationToken).ConfigureAwait(false);
 		}
 
 		private static string FormatBotResponse(Bot? bot, string resp) => IBotCommand.FormatBotResponse(bot, resp);
@@ -148,11 +153,13 @@ namespace ASFFreeGames.Commands {
 			return Task.FromResult(FormatBotResponse(bot, $"Reloaded {ASFFreeGamesPlugin.StaticName} options"))!;
 		}
 
-		private async Task<string?> HandleCollectCommand(Bot? bot) {
-			int collected = await CollectGames(bot is not null ? [bot] : Context.Bots.ToArray(), ECollectGameRequestSource.RequestedByUser, Context.CancellationToken).ConfigureAwait(false);
-
-			if (collected < 0) return FormatBotResponse(bot, "Reddit, Redlib and Steam Store unavailable. Check ASF logs.");
-			return FormatBotResponse(bot, $"Collected a total of {collected} free game(s)");
+		private async Task<string?> HandleCollectCommand(Bot? bot, string mode, CancellationToken token) {
+			StringBuilder output = new();
+			int collected = await CollectGames(bot is not null ? [bot] : Context.Bots.ToArray(), ECollectGameRequestSource.RequestedByUser, mode, output, token).ConfigureAwait(false);
+			if (collected == -2) return FormatBotResponse(bot, "Another FreeGames request is running. Please retry.");
+			if (collected < 0) return FormatBotResponse(bot, "Selected sources unavailable. Check ASF logs.");
+			if (mode != "LIST") output.Append(System.Globalization.CultureInfo.InvariantCulture, $"Verified {collected} new license(s).");
+			return FormatBotResponse(bot, output.ToString().Trim());
 		}
 
 		private async ValueTask<string?> HandleInternalSaveOptionsCommand(Bot? bot, CancellationToken cancellationToken) {
@@ -183,7 +190,7 @@ namespace ASFFreeGames.Commands {
 				bots = [bot];
 			}
 
-			int collected = await CollectGames(bots, ECollectGameRequestSource.Scheduled, cancellationToken).ConfigureAwait(false);
+			int collected = await CollectGames(bots, ECollectGameRequestSource.Scheduled, cancellationToken: cancellationToken).ConfigureAwait(false);
 
 			if (collected < 0) return FormatBotResponse(bot, "Reddit, Redlib and Steam Store unavailable. Check ASF logs.");
 			return FormatBotResponse(bot, $"Collected a total of {collected} free game(s)" + (bots.Count > 1 ? $" on {bots.Count} bots" : $" on {bots.FirstOrDefault()?.BotName}"));
@@ -216,7 +223,7 @@ namespace ASFFreeGames.Commands {
 		;
 #pragma warning restore CA1805
 
-		private async Task<int> CollectGames(IEnumerable<Bot> bots, ECollectGameRequestSource requestSource, CancellationToken cancellationToken = default) {
+		private async Task<int> CollectGames(IEnumerable<Bot> bots, ECollectGameRequestSource requestSource, string mode = "ALL", StringBuilder? output = null, CancellationToken cancellationToken = default) {
 			using CancellationTokenSource cts = CreateLinkedTokenSource(cancellationToken);
 			cancellationToken = cts.Token;
 
@@ -234,6 +241,7 @@ namespace ASFFreeGames.Commands {
 			}
 
 			if (!await semaphore.WaitAsync(100, cancellationToken).ConfigureAwait(false)) {
+				if (output != null) return -2;
 				return 0;
 			}
 
@@ -244,6 +252,7 @@ namespace ASFFreeGames.Commands {
 
 				ListFreeGamesContext strategyContext = new(Options, new Lazy<SimpleHttpClient>(() => HttpFactory.Value.CreateGeneric())) {
 					Strategy = Strategy,
+					SteamOnly = mode == "STEAM",
 					HttpClientFactory = HttpFactory.Value,
 					PreviousSucessfulStrategy = PreviousSucessfulStrategy
 				};
@@ -258,7 +267,7 @@ namespace ASFFreeGames.Commands {
 						ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericException(e);
 					}
 					else {
-						ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericError($"Unable to get and load json {e.GetType().Name}: {e.Message}");
+						ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericError($"Unable to retrieve offers {e.GetType().Name}: {e.Message}");
 					}
 
 					return -1;
@@ -274,6 +283,13 @@ namespace ASFFreeGames.Commands {
 #pragma warning disable CA1308
 				string remote = strategyContext.PreviousSucessfulStrategy.ToString().ToLowerInvariant();
 #pragma warning restore CA1308
+				games = games.Where(Eligible).ToArray();
+				var details = await Describe(games, cancellationToken).ConfigureAwait(false);
+				if (mode == "LIST") {
+					ListOffers(bots.FirstOrDefault(), games, details, output!, strategyContext.PreviousSucessfulStrategy);
+					return 0;
+				}
+				output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Sources: {remote} | {games.Count} candidates after filters.");
 				LogNewGameCount(games, remote, VerboseLog || requestSource is ECollectGameRequestSource.RequestedByUser);
 
 				foreach (Bot bot in bots) {
@@ -282,6 +298,7 @@ namespace ASFFreeGames.Commands {
 					}
 
 					if (!bot.IsConnectedAndLoggedOn) {
+						output?.AppendLine("Bot offline. No licenses requested.");
 						continue;
 					}
 
@@ -294,33 +311,25 @@ namespace ASFFreeGames.Commands {
 					}
 
 					bool save = false;
+					HashSet<GameIdentifier> requested = [];
+					var before = bot.OwnedPackages.Keys.ToHashSet();
 					BotContext? context = Context.BotContexts.GetBotContext(bot);
 
 					if (context is null) {
 						continue;
 					}
 
-					foreach ((string identifier, long time, bool freeToPlay, bool dlc) in games) {
-						if (freeToPlay && Options.SkipFreeToPlay is true) {
+					foreach (var offer in games) {
+
+						if (!GameIdentifier.TryParse(offer.Identifier, out var gid) || Owned(bot, gid)) continue;
+						if (Requirement(details.GetValueOrDefault(offer.Identifier), key => Owned(bot, key)) is { } reason) {
+							string note = $"{gid}: {reason}";
+							output?.AppendLine(note);
+							bot.ArchiLogger.LogGenericInfo($"[FreeGames] {note}");
 							continue;
 						}
-
-						if (dlc && Options.SkipDLC is true) {
-							continue;
-						}
-
-						if (string.IsNullOrWhiteSpace(identifier) || !GameIdentifier.TryParse(identifier, out GameIdentifier gid)) {
-							continue;
-						}
-
-						if (context.HasApp(in gid)) {
-							continue;
-						}
-
-						if (Options.IsBlacklisted(in gid)) {
-							continue;
-						}
-
+						if (context.HasApp(in gid)) continue;
+						requested.Add(gid);
 						string? resp;
 
 						string cmd = $"ADDLICENSE {bot.BotName} {gid}";
@@ -333,43 +342,29 @@ namespace ASFFreeGames.Commands {
 							resp = await bot.Commands.Response(EBotUserAccess.Operator, cmd, cancellationToken: cancellationToken).ConfigureAwait(false);
 						}
 
-						bool success = false;
-
-						if (!string.IsNullOrWhiteSpace(resp)) {
-							success = resp!.Contains("collected game", StringComparison.InvariantCultureIgnoreCase);
-							success |= resp!.Contains("OK", StringComparison.InvariantCultureIgnoreCase);
-
-							if (success || VerboseLog || requestSource is ECollectGameRequestSource.RequestedByUser || !context.ShouldHideErrorLogForApp(in gid)) {
-								bot.ArchiLogger.LogGenericInfo($"[FreeGames] {resp}", nameof(CollectGames));
-							}
+						if (!string.IsNullOrWhiteSpace(resp) && (VerboseLog || requestSource == ECollectGameRequestSource.RequestedByUser || !context.ShouldHideErrorLogForApp(in gid))) {
+							bot.ArchiLogger.LogGenericInfo($"[FreeGames] {resp}", nameof(CollectGames));
 						}
-
-						if (success) {
-							lock (context) {
-								context.RegisterApp(in gid);
-							}
-
-							save = true;
-							res++;
+						if (resp?.Contains("RateLimited", StringComparison.OrdinalIgnoreCase) == true) {
+							output?.AppendLine("Steam rate limit reached. Remaining requests skipped.");
+							break;
 						}
-						else {
-							if ((requestSource != ECollectGameRequestSource.RequestedByUser) && (resp?.Contains("RateLimited", StringComparison.InvariantCultureIgnoreCase) ?? false)) {
-								if (VerboseLog) {
-									bot.ArchiLogger.LogGenericWarning("[FreeGames] Rate limit reached ! Skipping remaining games...", nameof(CollectGames));
-								}
+						if (InvalidAppPurchaseRegex.Value.IsMatch(resp ?? "")) save |= context.RegisterInvalidApp(in gid);
+					}
 
-								break;
-							}
-
-							if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time > DayInSeconds) {
-								lock (context) {
-									context.AppTickCount(in gid, increment: true);
-								}
-							}
-
-							if (InvalidAppPurchaseRegex.Value.IsMatch(resp ?? "")) {
-								save |= context.RegisterInvalidApp(in gid);
-							}
+					var confirmed = await Verify(requested, key => Owned(bot, key, before), cancellationToken).ConfigureAwait(false);
+					foreach (var id in confirmed) {
+						lock (context) context.RegisterApp(in id);
+						save = true;
+						res++;
+						output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{id}: ownership verified");
+						bot.ArchiLogger.LogGenericInfo($"[FreeGames] Ownership verified: {id}");
+					}
+					foreach (var id in requested.Except(confirmed)) {
+						output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{id}: ownership not confirmed");
+						var entry = games.First(g => g.Identifier == id.ToString());
+						if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - entry.Date > DayInSeconds) {
+							lock (context) context.AppTickCount(in id, increment: true);
 						}
 					}
 
@@ -380,7 +375,7 @@ namespace ASFFreeGames.Commands {
 					context.NewRun();
 				}
 			}
-			catch (TaskCanceledException) { }
+			catch (OperationCanceledException) { return -1; }
 			finally {
 				semaphore.Release();
 			}

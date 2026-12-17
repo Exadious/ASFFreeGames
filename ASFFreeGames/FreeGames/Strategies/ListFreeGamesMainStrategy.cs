@@ -1,249 +1,84 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ASFFreeGames.ASFExtensions.Games;
 using Maxisoft.ASF.HttpClientSimple;
 using Maxisoft.ASF.Reddit;
 
-// ReSharper disable once CheckNamespace
 namespace Maxisoft.ASF.FreeGames.Strategies;
 
-[SuppressMessage("ReSharper", "RedundantNullableFlowAttribute")]
-public class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
-	private readonly RedditListFreeGamesStrategy RedditStrategy = new();
-	private readonly RedlibListFreeGamesStrategy RedlibStrategy = new();
+public sealed class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
+    private readonly RedditListFreeGamesStrategy reddit = new();
+    private readonly RedlibListFreeGamesStrategy redlib = new();
+    private readonly SemaphoreSlim gate = new(1, 1);
 
-	private SemaphoreSlim StrategySemaphore { get; } = new(1, 1); // prevents concurrent run and access to internal state
+    internal record Source(EListFreeGamesStrategy Name, Func<CancellationToken, Task<IReadOnlyCollection<RedditGameEntry>>> Read);
 
-	public void Dispose() {
-		Dispose(true);
-		GC.SuppressFinalize(this);
-	}
+    public async Task<IReadOnlyCollection<RedditGameEntry>> GetGames([System.Diagnostics.CodeAnalysis.NotNull] ListFreeGamesContext context, CancellationToken cancellationToken) {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try {
+            List<Source> sources = [
+                new(EListFreeGamesStrategy.SteamStore, async ct => {
+                    var result = await SteamStore.Fetch(context.Options, ct).ConfigureAwait(false);
+                    if (result.Failed > 0) ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericWarning($"[FreeGames] Steam: {result.Failed}/{result.Total} searches unavailable.");
+                    return result.Games;
+                })
+            ];
+            if (!context.SteamOnly) {
+                sources.Add(new(EListFreeGamesStrategy.Reddit, ct => reddit.GetGames(context with {
+                    Retry = 1, HttpClient = new Lazy<SimpleHttpClient>(context.HttpClientFactory.CreateForReddit)
+                }, ct)));
+                sources.Add(new(EListFreeGamesStrategy.Redlib, ct => redlib.GetGames(context with {
+                    Retry = 1, HttpClient = new Lazy<SimpleHttpClient>(context.HttpClientFactory.CreateForRedlib)
+                }, ct)));
+            }
+            var (games, successful) = await Combine(sources, cancellationToken).ConfigureAwait(false);
+            context.PreviousSucessfulStrategy = successful;
+            return games;
+        } finally {
+            gate.Release();
+        }
+    }
 
-	public async Task<IReadOnlyCollection<RedditGameEntry>> GetGames([NotNull] ListFreeGamesContext context, CancellationToken cancellationToken) {
-		await StrategySemaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+    internal static async Task<(IReadOnlyCollection<RedditGameEntry>, EListFreeGamesStrategy)> Combine(
+        IEnumerable<Source> sources, CancellationToken token) {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(12));
+        async Task<(EListFreeGamesStrategy Name, IReadOnlyCollection<RedditGameEntry> Games)> Read(Source source) {
+            try {
+                return (source.Name, await source.Read(budget.Token).ConfigureAwait(false));
+            } catch (Exception e) when (e is not OutOfMemoryException && !token.IsCancellationRequested) {
+                return (EListFreeGamesStrategy.None, Array.Empty<RedditGameEntry>());
+            }
+        }
 
-		try {
-			return await WithFallback(
-				ct => DoGetGames(context, ct),
-				async ct => {
-					var result = await SteamStore.Fetch(context.Options, ct).ConfigureAwait(false);
-					context.PreviousSucessfulStrategy = EListFreeGamesStrategy.SteamStore;
-					if (result.Failed > 0) ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericWarning($"[FreeGames] Steam Store: {result.Failed}/{result.Total} searches unavailable.");
-					return result.Games;
-				},
-				cancellationToken
-			).ConfigureAwait(false);
-		}
-		finally {
-			StrategySemaphore.Release();
-		}
-	}
+        var pages = await Task.WhenAll(sources.Select(Read)).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var successful = pages.Aggregate(EListFreeGamesStrategy.None, (flags, page) => flags | page.Name);
+        if (successful == EListFreeGamesStrategy.None) throw new IOException("No selected source responded.");
+        Dictionary<GameIdentifier, RedditGameEntry> merged = new();
+        foreach (var page in pages) {
+            foreach (var offer in page.Games) {
+                foreach (string part in offer.Identifier.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) {
+                    if (!GameIdentifier.TryParse(part, out var id) || id.Id is <= 0 or > uint.MaxValue) continue;
+                    long date = offer.Date > 10_000_000_000 ? offer.Date / 1000 : offer.Date;
+                    // Keep the most restrictive filters and all source labels for duplicates.
+                    merged.TryGetValue(id, out var prior);
+                    merged[id] = new RedditGameEntry(id.ToString(), prior.Kind | offer.Kind, Math.Max(prior.Date, date)) {
+                        Sources = prior.Sources | page.Name, Title = prior.Title ?? offer.Title
+                    };
+                }
+            }
+        }
+        return (merged.Values.ToArray(), successful);
+    }
 
-	internal static async Task<IReadOnlyCollection<RedditGameEntry>> WithFallback(
-		Func<CancellationToken, Task<IReadOnlyCollection<RedditGameEntry>>> primary,
-		Func<CancellationToken, Task<IReadOnlyCollection<RedditGameEntry>>> fallback,
-		CancellationToken token
-	) {
-		using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
-		budget.CancelAfter(TimeSpan.FromSeconds(10));
-		try {
-			var games = await primary(budget.Token).ConfigureAwait(false);
-			if (games.Count > 0) return games;
-		} catch (Exception e) when (e is not OutOfMemoryException && !token.IsCancellationRequested) {
-			// A source timeout may trigger fallback, but caller cancellation must stop the run.
-		}
-		token.ThrowIfCancellationRequested();
-		return await fallback(token).ConfigureAwait(false);
-	}
-
-	protected virtual void Dispose(bool disposing) {
-		if (disposing) {
-			RedditStrategy.Dispose();
-			RedlibStrategy.Dispose();
-			StrategySemaphore.Dispose();
-		}
-	}
-
-	private async Task<IReadOnlyCollection<RedditGameEntry>> DoGetGames([NotNull] ListFreeGamesContext context, CancellationToken cancellationToken) {
-		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		List<IDisposable> disposables = [];
-
-		try {
-			Task<IReadOnlyCollection<RedditGameEntry>> redditTask1 = FirstTryRedditStrategy(context, disposables, cts.Token);
-			disposables.Add(redditTask1);
-
-			try {
-				await WaitForFirstTryRedditStrategy(context, redditTask1, cts.Token).ConfigureAwait(false);
-			}
-			catch (Exception) {
-				// ignored and handled below
-			}
-
-			if (redditTask1.IsCompletedSuccessfully) {
-				IReadOnlyCollection<RedditGameEntry> result = await redditTask1.ConfigureAwait(false);
-
-				if (result.Count > 0) {
-					context.PreviousSucessfulStrategy = EListFreeGamesStrategy.Reddit;
-
-					return result;
-				}
-			}
-
-			CancellationTokenSource cts2 = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
-			disposables.Add(cts2);
-			cts2.CancelAfter(TimeSpan.FromSeconds(45));
-
-			Task<IReadOnlyCollection<RedditGameEntry>> redlibTask = RedlibStrategy.GetGames(context with { HttpClient = new Lazy<SimpleHttpClient>(() => context.HttpClientFactory.CreateForRedlib()) }, cts2.Token);
-			disposables.Add(redlibTask);
-
-			Task<IReadOnlyCollection<RedditGameEntry>> redditTask2 = LastTryRedditStrategy(context, redditTask1, cts2.Token);
-			disposables.Add(redditTask2);
-
-			context.PreviousSucessfulStrategy = EListFreeGamesStrategy.None;
-
-			Task<IReadOnlyCollection<RedditGameEntry>>[] strategiesTasks = [redditTask1, redditTask2, redlibTask]; // note that order matters
-
-			try {
-				IReadOnlyCollection<RedditGameEntry>? res = await WaitForStrategiesTasks(cts.Token, strategiesTasks).ConfigureAwait(false);
-
-				if (res is { Count: > 0 }) {
-					return res;
-				}
-			}
-			finally {
-				if (redditTask1.IsCompletedSuccessfully || redditTask2.IsCompletedSuccessfully) {
-					context.PreviousSucessfulStrategy = EListFreeGamesStrategy.Reddit;
-				}
-
-#pragma warning disable CA1849
-				if (redlibTask is { IsCompletedSuccessfully: true, Result.Count: > 0 }) {
-#pragma warning restore CA1849
-					context.PreviousSucessfulStrategy |= EListFreeGamesStrategy.Redlib;
-				}
-
-				await cts.CancelAsync().ConfigureAwait(false);
-				await cts2.CancelAsync().ConfigureAwait(false);
-
-				try {
-					await Task.WhenAll(strategiesTasks).ConfigureAwait(false);
-				}
-				catch (Exception) {
-					// ignored
-				}
-			}
-
-			List<Exception> exceptions = new(strategiesTasks.Length);
-			exceptions.AddRange(from task in strategiesTasks where task.IsFaulted || task.IsCanceled select IListFreeGamesStrategy.ExceptionFromTask(task));
-
-			switch (exceptions.Count) {
-				case 1:
-					throw exceptions[0];
-				case > 0:
-					throw new AggregateException(exceptions);
-			}
-		}
-		finally {
-			foreach (IDisposable disposable in disposables) {
-				disposable.Dispose();
-			}
-		}
-
-		cancellationToken.ThrowIfCancellationRequested();
-
-		throw new InvalidOperationException("This should never happen");
-	}
-
-	// ReSharper disable once SuggestBaseTypeForParameter
-	private async Task<IReadOnlyCollection<RedditGameEntry>> FirstTryRedditStrategy(ListFreeGamesContext context, List<IDisposable> disposables, CancellationToken cancellationToken) {
-		CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		disposables.Add(cts);
-		cts.CancelAfter(TimeSpan.FromSeconds(10));
-
-		if (!context.PreviousSucessfulStrategy.HasFlag(EListFreeGamesStrategy.Reddit)) {
-			await Task.Delay(1000, cancellationToken).ConfigureAwait(false);
-		}
-
-		return await RedditStrategy.GetGames(
-			context with {
-				Retry = 1,
-				HttpClient = new Lazy<SimpleHttpClient>(() => context.HttpClientFactory.CreateForReddit())
-			}, cts.Token
-		).ConfigureAwait(false);
-	}
-
-	private async Task<IReadOnlyCollection<RedditGameEntry>> LastTryRedditStrategy(ListFreeGamesContext context, Task firstTryTask, CancellationToken cancellationToken) {
-		if (!firstTryTask.IsCompleted) {
-			try {
-				await firstTryTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-			}
-			catch (Exception) {
-				// ignored it'll be handled by caller
-			}
-		}
-
-		cancellationToken.ThrowIfCancellationRequested();
-
-		return await RedditStrategy.GetGames(
-			context with {
-				Retry = checked(context.Retry - 1),
-				HttpClient = new Lazy<SimpleHttpClient>(() => context.HttpClientFactory.CreateForReddit())
-			}, cancellationToken
-		).ConfigureAwait(false);
-	}
-
-	private static async Task WaitForFirstTryRedditStrategy(ListFreeGamesContext context, Task redditTask, CancellationToken cancellationToken) {
-		if (context.PreviousSucessfulStrategy.HasFlag(EListFreeGamesStrategy.Reddit)) {
-			try {
-				await Task.WhenAny(redditTask, Task.Delay(2500, cancellationToken)).ConfigureAwait(false);
-			}
-			catch (Exception e) {
-				if (e is OperationCanceledException or TimeoutException && cancellationToken.IsCancellationRequested) {
-					throw;
-				}
-			}
-		}
-	}
-
-	private static async Task<IReadOnlyCollection<RedditGameEntry>?> WaitForStrategiesTasks(CancellationToken cancellationToken, params Task<IReadOnlyCollection<RedditGameEntry>>[] p) {
-		LinkedList<Task<IReadOnlyCollection<RedditGameEntry>>> tasks = [];
-
-		foreach (Task<IReadOnlyCollection<RedditGameEntry>> task in p) {
-			tasks.AddLast(task);
-		}
-
-		while ((tasks.Count != 0) && !cancellationToken.IsCancellationRequested) {
-			try {
-				await Task.WhenAny(tasks).ConfigureAwait(false);
-			}
-			catch (Exception) {
-				// ignored
-			}
-
-			LinkedListNode<Task<IReadOnlyCollection<RedditGameEntry>>>? taskNode = tasks.First;
-
-			while (taskNode is not null) {
-				if (taskNode.Value.IsCompletedSuccessfully) {
-					IReadOnlyCollection<RedditGameEntry> result = await taskNode.Value.ConfigureAwait(false);
-
-					if (result.Count > 0) {
-						return result;
-					}
-				}
-
-				if (taskNode.Value.IsCompleted) {
-					tasks.Remove(taskNode.Value);
-					taskNode = tasks.First;
-
-					continue;
-				}
-
-				taskNode = taskNode.Next;
-			}
-		}
-
-		return null;
-	}
+    public void Dispose() {
+        reddit.Dispose();
+        redlib.Dispose();
+        gate.Dispose();
+    }
 }
