@@ -28,7 +28,11 @@ internal sealed partial class FreeGamesCommand {
             return FormatBotResponse(bot, "Usage: freegames apps <numeric PackageID>");
         StringBuilder text = new();
         var online = bot ?? Context.Bots.FirstOrDefault(b => b.IsConnectedAndLoggedOn && !Options.IsBlacklisted(b));
-        var ids = await SteamStore.ResolveApps(online, sub, line => text.AppendLine(line), token).ConfigureAwait(false);
+        Promotion window = default;
+        var ids = await SteamStore.ResolveApps(online, sub, line => text.AppendLine(line), token, p => window = p).ConfigureAwait(false);
+        var effective = window.WithHistory(sub);
+        if (effective != window) text.AppendLine("Using archived promotion dates.");
+        text.AppendLine(CheckWindow(online, effective) ?? (effective.End == 0 ? "Expiry unknown." : $"Ends {DateTimeOffset.FromUnixTimeSeconds(effective.End):u}"));
         text.AppendLine(Mapping(sub, ids)).Append("No licenses requested.");
         return FormatBotResponse(bot, text.ToString());
     }

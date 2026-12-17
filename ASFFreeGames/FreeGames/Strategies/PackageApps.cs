@@ -26,14 +26,9 @@ internal static partial class SteamStore {
         product["appids"].Children.Select(child => uint.TryParse(child.Value, out uint id) ? id : 0u)
             .Where(id => id > 0).Distinct().ToArray();
 
-    internal static async Task<uint[]> ResolveApps(Bot? bot, uint sub, Action<string> note, CancellationToken token) {
+    internal static async Task<uint[]> ResolveApps(Bot? bot, uint sub, Action<string> note, CancellationToken token, Action<Promotion>? observe = null) {
         token.ThrowIfCancellationRequested();
         if (sub == 0) return [];
-        if (ArchiSteamFarm.Core.ASF.GlobalDatabase?.PackagesDataReadOnly.TryGetValue(sub, out var cached) == true
-            && cached.AppIDs is { Count: > 0 }) {
-            note($"s/{sub}: ASF cache");
-            return cached.AppIDs.Where(id => id > 0).Distinct().ToArray();
-        }
         if (bot?.IsConnectedAndLoggedOn == true) {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(6000);
@@ -47,6 +42,7 @@ internal static partial class SteamStore {
                 if (result.Results is null) throw new InvalidOperationException();
                 foreach (var page in result.Results) {
                     if (!page.Packages.TryGetValue(sub, out var product)) continue;
+                    observe?.Invoke(Promotion.Read(product.KeyValues));
                     var ids = ProductApps(product.KeyValues);
                     if (ids.Length > 0) {
                         note($"s/{sub}: Steam PICS");
@@ -58,6 +54,11 @@ internal static partial class SteamStore {
                 token.ThrowIfCancellationRequested();
                 note($"s/{sub}: Steam PICS {SourceReport.Error(e)}");
             }
+        }
+        if (ArchiSteamFarm.Core.ASF.GlobalDatabase?.PackagesDataReadOnly.TryGetValue(sub, out var cached) == true
+            && cached.AppIDs is { Count: > 0 }) {
+            note($"s/{sub}: ASF cache");
+            return cached.AppIDs.Where(id => id > 0).Distinct().ToArray();
         }
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(4000);

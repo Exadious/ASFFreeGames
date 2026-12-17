@@ -1,3 +1,18 @@
+# ASFFreeGames 2.7.0.0 (2026-12-17)
+
+[Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.7.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3
+
+## Promotion eligibility and license diagnostics
+
+- Inspect Steam PICS promotion dates and ownership exclusions before requesting package licenses or their base games. Show skip reasons in `freegames list` and promotion status in `freegames apps <PackageID>`.
+- Report granted apps and packages for app requests, including AutoBase and retries. Distinguish empty grants, missing data and newly verified ownership.
+- App 1336220 is the Hellraid beta. [Package 1963242](https://steamdb.info/sub/1963242/) excluded owners of app 1300710. It and [1963238](https://steamdb.info/sub/1963238/) ended on December 13 at 11:00 UTC. [1929633](https://steamdb.info/sub/1929633/) ended on December 11 at 18:00 UTC. These three packages have archived fallback dates when live dates are absent.
+- All 100 tests passed. Local ASF 7 skipped the three expired packages in preview. Live signed-in grants were not tested.
+
+Stop ASF, replace the plugin DLL and restart. Existing configuration is preserved.
+
+---
+
 # ASFFreeGames 2.6.0.0 (2026-12-17)
 
 [Source and build instructions](https://github.com/Exadious/ASFFreeGames/tree/v2.6.0.0) · Independent fork of Maxisoft/ASFFreeGames · GNU AGPL v3

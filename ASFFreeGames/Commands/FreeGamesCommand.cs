@@ -308,6 +308,34 @@ namespace ASFFreeGames.Commands {
 					output?.AppendLine(summary);
 					return 0;
 				}
+				Dictionary<uint, (Promotion Window, uint[] Apps)> promos = [];
+				var online = bots.FirstOrDefault(b => b.IsConnectedAndLoggedOn && !Options.IsBlacklisted(b));
+				using (var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)) {
+					budget.CancelAfter(TimeSpan.FromSeconds(10));
+					foreach (var entry in games) {
+						if (!GameIdentifier.TryParse(entry.Identifier, out var key) || key.Type != GameIdentifierType.Sub) continue;
+						uint sub = (uint)key.Id;
+						Promotion window = default;
+						uint[] apps = [];
+						if (online != null && promos.Count < PackageRetry.MaxChecks && !budget.IsCancellationRequested) {
+							try {
+								apps = await SteamStore.ResolveApps(online, sub,
+									line => online.ArchiLogger.LogGenericInfo($"[FreeGames] {line}"), budget.Token, p => window = p).ConfigureAwait(false);
+							} catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
+								online.ArchiLogger.LogGenericWarning("[FreeGames] Promotion lookup time limit reached.");
+							}
+						}
+						promos[sub] = (window.WithHistory(sub), apps);
+					}
+				}
+				games = games.Where(entry => {
+					if (!GameIdentifier.TryParse(entry.Identifier, out var key) || key.Type != GameIdentifierType.Sub) return true;
+					var window = promos[(uint)key.Id].Window;
+					if (CheckWindow(mode == "LIST" ? online : null, window) is not string reason) return true;
+					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{key}: skipped, {reason}.");
+					ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericInfo($"[FreeGames] {key}: skipped, {reason}.");
+					return false;
+				}).ToArray();
 				var details = await Describe(games, cancellationToken).ConfigureAwait(false);
 				if (mode == "LIST") {
 					output?.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"AutoBase: {AutoBaseState}");
@@ -360,6 +388,11 @@ namespace ASFFreeGames.Commands {
 						bool mapped = parents.TryGetValue(gid, out var original);
 						if (mapped && (Owned(bot, original) || Options.IsBlacklisted(gid))) continue;
 						if (context.HasApp(in gid)) continue;
+						if ((mapped || gid.Type == GameIdentifierType.Sub) &&
+							CheckWindow(bot, promos[(uint)(mapped ? original : gid).Id].Window) is string skip) {
+							Report($"{gid}: skipped, {skip}.");
+							continue;
+						}
 						var info = details.GetValueOrDefault(offer.Identifier);
 						if (mapped) {
 							info = await SteamStore.Lookup(gid, cancellationToken).ConfigureAwait(false);
@@ -368,7 +401,7 @@ namespace ASFFreeGames.Commands {
 						}
 						if (Requirement(info, key => Owned(bot, key)) is { } reason) {
 							var result = await EnsureBase(info, Options, requested, key => Owned(bot, key),
-								async app => (await bot.Actions.AddFreeLicenseApp(app).ConfigureAwait(false)).Item1,
+								app => ClaimApp(bot, app, Report),
 								(key, ct) => WaitForBase(bot, key, ct), cancellationToken).ConfigureAwait(false);
 							if (result == BaseResult.Unconfirmed && info?.BaseId is uint baseId && Options.AutoBase && info.Free == true) {
 								GameIdentifier parent = new(baseId, GameIdentifierType.App);
@@ -390,7 +423,7 @@ namespace ASFFreeGames.Commands {
 						if ((mapped && Owned(bot, original)) || Owned(bot, gid) || !requested.Add(gid)) continue;
 						string? resp;
 						if (gid.Type == GameIdentifierType.App) {
-							var (status, _, _) = await bot.Actions.AddFreeLicenseApp((uint)gid.Id).ConfigureAwait(false);
+							var status = await ClaimApp(bot, (uint)gid.Id, Report).ConfigureAwait(false);
 							resp = $"{gid}: {status}";
 							if (mapped) Report($"{original}: free app retry via {resp}");
 							retry.RateLimited = PackageRetry.IsLimited(status);
@@ -402,7 +435,7 @@ namespace ASFFreeGames.Commands {
 							retry.RateLimited = PackageRetry.IsLimited(status) || detail == EPurchaseResultDetail.RateLimited;
 							if (RetryByApp(status, detail) && !Owned(bot, gid) && lookups++ < PackageRetry.MaxChecks) {
 								Report(resp);
-								var ids = await SteamStore.ResolveApps(bot, (uint)gid.Id, Report, cancellationToken).ConfigureAwait(false);
+								var ids = promos[(uint)gid.Id].Apps;
 								Report(Mapping((uint)gid.Id, ids));
 								foreach (var app in NewApps(ids, listed, key => Options.IsBlacklisted(key) || Owned(bot, key) || requested.Contains(key))) {
 									if (parents.Count >= PackageRetry.MaxChecks) { Report("App retry limit reached."); break; }
