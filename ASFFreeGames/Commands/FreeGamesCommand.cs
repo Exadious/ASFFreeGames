@@ -61,6 +61,13 @@ namespace ASFFreeGames.Commands {
 		public async Task<string?> Execute(Bot? bot, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 			if (args.Length >= 2) {
 				switch (args[1].ToUpperInvariant()) {
+					case "STATUS":
+						try {
+							var result = await SteamStore.Fetch(Options, cancellationToken).ConfigureAwait(false);
+							return FormatBotResponse(bot, $"Steam Store: {result.Total - result.Failed}/{result.Total} searches OK, {result.Games.Count} candidates. No licenses requested.");
+						} catch (IOException e) {
+							return FormatBotResponse(bot, e.Message);
+						}
 					case "SET":
 						return await HandleSetCommand(bot, args, cancellationToken).ConfigureAwait(false);
 					case "RELOAD":
@@ -144,6 +151,7 @@ namespace ASFFreeGames.Commands {
 		private async Task<string?> HandleCollectCommand(Bot? bot) {
 			int collected = await CollectGames(bot is not null ? [bot] : Context.Bots.ToArray(), ECollectGameRequestSource.RequestedByUser, Context.CancellationToken).ConfigureAwait(false);
 
+			if (collected < 0) return FormatBotResponse(bot, "Reddit, Redlib and Steam Store unavailable. Check ASF logs.");
 			return FormatBotResponse(bot, $"Collected a total of {collected} free game(s)");
 		}
 
@@ -177,6 +185,7 @@ namespace ASFFreeGames.Commands {
 
 			int collected = await CollectGames(bots, ECollectGameRequestSource.Scheduled, cancellationToken).ConfigureAwait(false);
 
+			if (collected < 0) return FormatBotResponse(bot, "Reddit, Redlib and Steam Store unavailable. Check ASF logs.");
 			return FormatBotResponse(bot, $"Collected a total of {collected} free game(s)" + (bots.Count > 1 ? $" on {bots.Count} bots" : $" on {bots.FirstOrDefault()?.BotName}"));
 		}
 
@@ -252,7 +261,7 @@ namespace ASFFreeGames.Commands {
 						ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericError($"Unable to get and load json {e.GetType().Name}: {e.Message}");
 					}
 
-					return 0;
+					return -1;
 				}
 				finally {
 					PreviousSucessfulStrategy = strategyContext.PreviousSucessfulStrategy;

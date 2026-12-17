@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -26,11 +26,37 @@ public class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
 		await StrategySemaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
 
 		try {
-			return await DoGetGames(context, cancellationToken).ConfigureAwait(false);
+			return await WithFallback(
+				ct => DoGetGames(context, ct),
+				async ct => {
+					var result = await SteamStore.Fetch(context.Options, ct).ConfigureAwait(false);
+					context.PreviousSucessfulStrategy = EListFreeGamesStrategy.SteamStore;
+					if (result.Failed > 0) ArchiSteamFarm.Core.ASF.ArchiLogger.LogGenericWarning($"[FreeGames] Steam Store: {result.Failed}/{result.Total} searches unavailable.");
+					return result.Games;
+				},
+				cancellationToken
+			).ConfigureAwait(false);
 		}
 		finally {
 			StrategySemaphore.Release();
 		}
+	}
+
+	internal static async Task<IReadOnlyCollection<RedditGameEntry>> WithFallback(
+		Func<CancellationToken, Task<IReadOnlyCollection<RedditGameEntry>>> primary,
+		Func<CancellationToken, Task<IReadOnlyCollection<RedditGameEntry>>> fallback,
+		CancellationToken token
+	) {
+		using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+		budget.CancelAfter(TimeSpan.FromSeconds(10));
+		try {
+			var games = await primary(budget.Token).ConfigureAwait(false);
+			if (games.Count > 0) return games;
+		} catch (Exception e) when (e is not OutOfMemoryException && !token.IsCancellationRequested) {
+			// A source timeout may trigger fallback, but caller cancellation must stop the run.
+		}
+		token.ThrowIfCancellationRequested();
+		return await fallback(token).ConfigureAwait(false);
 	}
 
 	protected virtual void Dispose(bool disposing) {
@@ -60,7 +86,7 @@ public class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
 				IReadOnlyCollection<RedditGameEntry> result = await redditTask1.ConfigureAwait(false);
 
 				if (result.Count > 0) {
-					context.PreviousSucessfulStrategy |= EListFreeGamesStrategy.Reddit;
+					context.PreviousSucessfulStrategy = EListFreeGamesStrategy.Reddit;
 
 					return result;
 				}
@@ -89,7 +115,7 @@ public class ListFreeGamesMainStrategy : IListFreeGamesStrategy {
 			}
 			finally {
 				if (redditTask1.IsCompletedSuccessfully || redditTask2.IsCompletedSuccessfully) {
-					context.PreviousSucessfulStrategy |= EListFreeGamesStrategy.Reddit;
+					context.PreviousSucessfulStrategy = EListFreeGamesStrategy.Reddit;
 				}
 
 #pragma warning disable CA1849

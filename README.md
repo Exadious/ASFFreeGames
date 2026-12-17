@@ -1,8 +1,8 @@
 # ASF-FreeGames
 
-**[Download ASFFreeGames 2.0.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
+**[Download ASFFreeGames 2.1.0.0 for ASF 7](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip)** · [Changelog](CHANGELOG.md) · [AGPL v3](LICENSE.txt)
 
-This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.0.0.0).
+This is an independent ASF 7 port of [Maxisoft’s ASFFreeGames](https://github.com/maxisoft/ASFFreeGames). Optional plugin updates come from Exadious/ASFFreeGames. See the [source for this release](https://github.com/Exadious/ASFFreeGames/tree/v2.1.0.0).
 
 ## Description
 
@@ -14,7 +14,15 @@ ASF-FreeGames is a **[plugin](https://github.com/JustArchiNET/ArchiSteamFarm/wik
 
 1. Use ASF 7 (tested with 7.0.0.12). Stop ASF and back up your plugin folder outside the plugins directory.
 2. Download [ASFFreeGames.zip](https://github.com/Exadious/ASFFreeGames/releases/latest/download/ASFFreeGames.zip). Replace the old ASFFreeGames.dll in its existing folder. For a new installation extract into `plugins/ASFFreeGames/`. Keep your configuration and avoid duplicate DLLs.
-3. Restart ASF and check the log for ASFFreeGamesPlugin V2.0.0.0. The plugin can automatically request free licenses for logged-in bots.
+3. Restart ASF and check the log for ASFFreeGamesPlugin V2.1.0.0. The plugin can automatically request free licenses for logged-in bots.
+
+## Steam Store fallback (2.1.0.0)
+
+Run `freegames status` in ASF IPC for a live Steam Store check without requesting licenses. The count is for matching store entries, not necessarily games your account can claim. Normal `freegames` and scheduled collection can request licenses.
+
+If Reddit and Redlib fail or yield no results, the plugin searches the public Steam Store directly. The Reddit/Redlib stage has a 10-second cancellation budget. No Reddit proxy, login or API key is required. Steam requests use the system HTTP settings and do not use the plugin’s Reddit proxy.
+
+The fallback searches the first 50 results each for 100% discounted games and DLC, plus the five newest free games when free-to-play is enabled. Use `freegames set nof2p` or `freegames set nodlc` to exclude those categories. The fallback uses app IDs only. Package-only offers may be missed, DLC may require ownership of a base game, and regional availability varies. Steam can change its search markup.
 
 ## How does it work
 
